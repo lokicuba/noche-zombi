@@ -156,6 +156,13 @@ const stoneM=new THREE.MeshStandardMaterial({map:TX.stone,normalMap:NM.stone,rou
 const darkStoneM=new THREE.MeshStandardMaterial({map:TX.stone,normalMap:NM.stone,color:0x8a8a90,roughness:.95});
 const woodM=new THREE.MeshStandardMaterial({map:TX.wood,normalMap:NM.wood,roughness:1});
 const barkM=new THREE.MeshStandardMaterial({map:TX.bark,normalMap:NM.bark,roughness:1});
+// texturas PBR reales (AmbientCG, CC0) desde assets/; si no cargan, se quedan las procedurales
+const texLoader=new THREE.TextureLoader(),PBR={};
+function loadPBR(n){return PBR[n]||(PBR[n]=Promise.all(['c','n','orm'].map(k=>texLoader.loadAsync(`assets/textures/${n}_${k}.webp`))).then(([c,nm,orm])=>{
+  c.colorSpace=THREE.SRGBColorSpace;for(const t of[c,nm,orm]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4}return{c,n:nm,orm}}))}
+function applyPBR(m,n,rx=1,ry=1,rough=1){loadPBR(n).then(T=>{const r=t=>{if(rx===1&&ry===1)return t;const q=t.clone();q.repeat.set(rx,ry);q.needsUpdate=true;return q};
+  m.map=r(T.c);m.normalMap=r(T.n);const o=r(T.orm);m.roughnessMap=o;m.aoMap=o;m.roughness=rough;m.needsUpdate=true}).catch(()=>{})}
+woodM.color.setHex(0x9a8a78);applyPBR(stoneM,'stone');applyPBR(darkStoneM,'stone');applyPBR(woodM,'wood');applyPBR(barkM,'bark',2,3);
 const dirtM=new THREE.MeshStandardMaterial({color:0x2e2519,roughness:1});
 // lápidas con tope redondo, cruces y tumbas
 const tombShape=new THREE.Shape();tombShape.moveTo(-.26,0);tombShape.lineTo(-.26,.5);tombShape.absarc(0,.5,.26,Math.PI,0,true);tombShape.lineTo(.26,0);tombShape.lineTo(-.26,0);
@@ -218,12 +225,13 @@ function buildTown(){if(townBuilt)return;townBuilt=true;const G=townG,M={};
   const block=(x,z,w,d)=>townBlockers.push({x0:x-w/2-.3,x1:x+w/2+.3,z0:z-d/2-.3,z1:z+d/2+.3});
   const gnd=new THREE.Mesh(new THREE.CircleGeometry(80,48),new THREE.MeshStandardMaterial({map:TX.ground,normalMap:NM.ground,color:0x8a8a70,roughness:1}));gnd.rotation.x=-Math.PI/2;gnd.userData.keep=true;G.add(gnd);
   const aMat=new THREE.MeshStandardMaterial({map:TX2.asphalt,normalMap:NM2.asphalt,roughness:.95});
-  for(const[w,d]of[[9,72],[72,9]]){const r=new THREE.Mesh(new THREE.BoxGeometry(w,.02,d),aMat);r.position.y=.01;G.add(r)}
+  const aMat2=aMat.clone();applyPBR(aMat,'asphalt',1,8,1);applyPBR(aMat2,'asphalt',8,1,1);
+  for(const[w,d,m]of[[9,72,aMat],[72,9,aMat2]]){const r=new THREE.Mesh(new THREE.BoxGeometry(w,.02,d),m);r.position.y=.01;G.add(r)}
   const yel=new THREE.MeshBasicMaterial({color:0x8a7a20});for(let k=-34;k<=34;k+=3){if(Math.abs(k)<5)continue;bx(.15,.03,1.5,yel,0,.025,k);bx(1.5,.03,.15,yel,k,.025,0)}
   const sideM=new THREE.MeshStandardMaterial({color:0x6a6a66,roughness:.95});
   for(const sx of[-1,1])for(const sz of[-1,1]){bx(2.6,.16,31,sideM,sx*5.8,.08,sz*20);bx(31,.16,2.6,sideM,sx*20,.08,sz*5.8)}
   const roofM=new THREE.MeshStandardMaterial({map:TX2.roof,normalMap:NM2.roof,roughness:1}),doorM=new THREE.MeshStandardMaterial({map:TX.wood,normalMap:NM.wood,color:0x6a4a30,roughness:.9}),
-    litM=new THREE.MeshBasicMaterial({color:0xffc870}),darkM=new THREE.MeshStandardMaterial({color:0x0c1014,roughness:.2,metalness:.5}),boardM=new THREE.MeshStandardMaterial({map:TX.wood,normalMap:NM.wood,roughness:1});
+    litM=new THREE.MeshBasicMaterial({color:0xffc870}),_pbrTown=(applyPBR(roofM,'roof',2,2),applyPBR(doorM,'wood'),0),darkM=new THREE.MeshStandardMaterial({color:0x0c1014,roughness:.2,metalness:.5}),boardM=new THREE.MeshStandardMaterial({map:TX.wood,normalMap:NM.wood,roughness:1});
   const house=(x,z)=>{const w=rnd(6,7.5),d=rnd(6,7.5),h=rnd(3,3.8),col=pick([0x8a9a8a,0xa89880,0x8a8070,0x7a8a9a,0x9a7a70]);
     const wm=mat('h'+col,()=>new THREE.MeshStandardMaterial({map:TX2.siding,normalMap:NM2.siding,color:col,roughness:1}));bx(w,h,d,wm,x,h/2,z);block(x,z,w,d);
     const r=Math.hypot(w,d)/2,roof=new THREE.Mesh(new THREE.ConeGeometry(r,1.8,4),roofM);roof.rotation.y=Math.PI/4;roof.scale.set((w+.6)/(r*Math.SQRT2),1,(d+.6)/(r*Math.SQRT2));roof.position.set(x,h+.9,z);G.add(roof);
@@ -347,11 +355,16 @@ function noise(dur,freq,vol,pos){if(!ac)return;const b=ac.createBuffer(1,Math.fl
   const s=ac.createBufferSource();s.buffer=b;const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=freq;const g=ac.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(out(pos));s.start()}
 function tone(f0,f1,dur,vol,type='sawtooth',pos){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,ac.currentTime);
   o.frequency.exponentialRampToValueAtTime(f1,ac.currentTime+dur);g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+dur);o.connect(g).connect(out(pos));o.start();o.stop(ac.currentTime+dur)}
+function loopSound(url,gainNode){fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b)).then(buf=>{const s=ac.createBufferSource();s.buffer=buf;s.loop=true;s.connect(gainNode);s.start()}).catch(()=>{})}
+let cricketG=null;
 function startAmb(){const len=ac.sampleRate*2,b=ac.createBuffer(1,len,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
-  const s=ac.createBufferSource();s.buffer=b;s.loop=true;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=380;bp.Q.value=.6;windG=ac.createGain();windG.gain.value=.03;s.connect(bp).connect(windG).connect(master);s.start();
+  const s=ac.createBufferSource();s.buffer=b;s.loop=true;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=380;bp.Q.value=.6;windG=ac.createGain();windG.gain.value=.03;
+  // bucles reales (CC0) encima del viento sintetizado
+  {const wg=ac.createGain();wg.gain.value=4;wg.connect(windG);loopSound('assets/audio/wind_loop.ogg',wg);cricketG=ac.createGain();cricketG.gain.value=.25;cricketG.connect(master);loopSound('assets/audio/night_crickets.ogg',cricketG)}
+  s.connect(bp).connect(windG).connect(master);s.start();
   const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=180;droneG=ac.createGain();droneG.gain.value=0;lp.connect(droneG).connect(master);
   for(const f of[55,55.6,82.4]){const o=ac.createOscillator();o.type='sawtooth';o.frequency.value=f;o.connect(lp);o.start()}}
-function setAmb(){if(!ac||!windG)return;const play=state==='play',boss=play&&wave%5===0;
+function setAmb(){if(!ac||!windG)return;const play=state==='play',boss=play&&wave%5===0;if(cricketG)cricketG.gain.setTargetAtTime(boss?0:play?.12:.25,ac.currentTime,2);
   windG.gain.setTargetAtTime(play?.05:.03,ac.currentTime,1.5);
   droneG.gain.setTargetAtTime(play?Math.min(.12,.025+wave*.012)+(boss?.05:0):0,ac.currentTime,2)}
 const _bt=new THREE.Vector3(),_bm=new THREE.Vector3(),batPrev=new THREE.Vector3(),_lp=new THREE.Vector3(),_lf=new THREE.Vector3(),_lu=new THREE.Vector3(),_lq=new THREE.Quaternion();

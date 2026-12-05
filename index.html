@@ -358,7 +358,12 @@ function tone(f0,f1,dur,vol,type='sawtooth',pos){if(!ac)return;const o=ac.create
   o.frequency.exponentialRampToValueAtTime(f1,ac.currentTime+dur);g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+dur);o.connect(g).connect(out(pos));o.start();o.stop(ac.currentTime+dur)}
 function loopSound(url,gainNode){fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b)).then(buf=>{const s=ac.createBufferSource();s.buffer=buf;s.loop=true;s.connect(gainNode);s.start()}).catch(()=>{})}
 let cricketG=null;
-function startAmb(){const len=ac.sampleRate*2,b=ac.createBuffer(1,len,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+// efectos reales (Freesound) con respaldo sintetizado: play() devuelve false si aún no cargó
+const SFX={},SFXN=['zombie_growl1','zombie_growl2','zombie_growl3','zombie_growl4','pistol','shotgun','hit_body','thud','bat_hit','step'];
+function loadSFX(){for(const n of SFXN)fetch(`assets/audio/${n}.ogg`).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b)).then(buf=>{SFX[n]=buf}).catch(()=>{})}
+function play(n,vol=1,pos=null,rate=1){if(!ac||!SFX[n])return false;const s=ac.createBufferSource(),g=ac.createGain();s.buffer=SFX[n];s.playbackRate.value=rate;g.gain.value=vol;s.connect(g).connect(out(pos));s.start();return true}
+const GROWLS=['zombie_growl1','zombie_growl2','zombie_growl3','zombie_growl4'];
+function startAmb(){loadSFX();const len=ac.sampleRate*2,b=ac.createBuffer(1,len,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
   const s=ac.createBufferSource();s.buffer=b;s.loop=true;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=380;bp.Q.value=.6;windG=ac.createGain();windG.gain.value=.03;
   // bucles reales (CC0) encima del viento sintetizado
   {const wg=ac.createGain();wg.gain.value=4;wg.connect(windG);loopSound('assets/audio/wind_loop.ogg',wg);cricketG=ac.createGain();cricketG.gain.value=.25;cricketG.connect(master);loopSound('assets/audio/night_crickets.ogg',cricketG)}
@@ -468,7 +473,7 @@ function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,256);ctx.fillStyle='rgba
 
 function reset(){clearZ();clearShop();clearLoot();pools.forEach(P=>P.life=0);hp=100;score=0;cash=0;wave=0;dmgLvl=magLvl=0;hasShotgun=false;battery=100;torchOn=true;physReload=false;reloading=0;weapon='pistol';setWeapon('pistol');ammo=MAG();sAmmo=SMAG();paused=false;dolly.position.set(0,0,0);if(mode==='vr')dolly.rotation.set(0,0,0);nextWave()}
 function nextWave(){wave++;clearShop();state='play';if(wave===10&&!mr&&!mrUnlocked()){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR();setTimeout(()=>say('¡Desbloqueado!',['Subnivel: Invasión en casa','Realidad mixta en el menú'],3.5),3000)}const boss=wave%5===0;toSpawn=mr?(boss?1+Math.ceil(wave/2):3+wave):boss?2+wave:4+wave*2;spawnT=1.5;
-  if(boss){spawn('boss');say('¡JEFE!',[`Oleada ${wave}`,'Dispárale a la cabeza: hace triple daño'],3.5);tone(70,35,2,.25,'sawtooth')}
+  if(boss){spawn('boss');say('¡JEFE!',[`Oleada ${wave}`,'Dispárale a la cabeza: hace triple daño'],3.5);play('zombie_growl3',1,null,.55)||tone(70,35,2,.25,'sawtooth')}
   else say(`Oleada ${wave}`,[wave===1?'Dispara a la cabeza':wave===2?'Ojo: llegan los corredores':wave===3?'Ojo: llegan los tanques':'¡Vienen más!']);
   setAmb();drawHud()}
 function waveClear(){state='shop';hp=Math.min(100,hp+20);say('¡Oleada superada!',['+20 de vida · elige una mejora'],3);openShop();setAmb();drawHud()}
@@ -483,11 +488,11 @@ function reload(){if(reloading>0||curAmmo()===curMag()||state!=='play')return;ph
 function finishReload(){reloading=0;physReload=false;setAmmo(curMag());gun.rotation.z=0;tone(300,500,.08,.08,'square');try{leftCtrl?.userData.gp?.hapticActuators?.[0]?.pulse(.6,60)}catch(e){}drawHud()}
 let reloadMax=1.2;
 const _hp=new THREE.Vector3();
-function hitZ(z,head,pt,mul=1,limb=null,melee=false){if(z.dead)return;blood(pt,head?22:10);noise(.12,melee?400:900,melee?.4:.25);
+function hitZ(z,head,pt,mul=1,limb=null,melee=false){if(z.dead)return;blood(pt,head?22:10);play(melee?'bat_hit':'hit_body',melee?.9:.6,pt,rnd(.9,1.1))||noise(.12,melee?400:900,melee?.4:.25);
   const d=head?(z.T.headKill&&!melee?999:DMG()*3*mul):DMG()*mul;z.hp-=d;
   if(limb&&z.hp>0)dismember(z,limb);z.mats.forEach(m=>m.emissive.setHex(0x661111));z.flash=.1;if(z.bar)drawBar(z);
   if(z.hp<=0){z.dead=true;z.dt=0;dropLoot(z);bloodPool(z.g.position.x,z.g.position.z,rnd(1.1,1.7)*z.T.s);if(head&&z.T.headKill&&!melee)z.head.visible=false;if(z.bar)z.bar.m.visible=false;const pts=z.T.pts+(head?50:0);score+=pts;cash+=pts;
-    z.head.getWorldPosition(_hp);tone(z.T.pitch*1.3,z.T.pitch*.5,.6,.12,'sawtooth',_hp.clone());if(z.type==='boss')say('¡Jefe derrotado!',['+1000 puntos'],2.5);rebuild();drawHud()}
+    z.head.getWorldPosition(_hp);play('thud',.8,z.g.position.clone(),z.type==='boss'?.6:rnd(.9,1.1))||tone(z.T.pitch*1.3,z.T.pitch*.5,.6,.12,'sawtooth',_hp.clone());if(z.type==='boss')say('¡Jefe derrotado!',['+1000 puntos'],2.5);rebuild();drawHud()}
   else if(z.type==='normal'||z.type==='runner'||melee){const p=playerPos(),k=new THREE.Vector3(z.g.position.x-p.x,0,z.g.position.z-p.z).normalize();z.g.position.addScaledVector(k,melee?(z.type==='boss'?.15:.8):.35)}}
 // ---------- portales (realidad mixta) ----------
 const portals=[];function portal(x,z){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.soft,color:0x8a3aff,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending}));
@@ -553,7 +558,7 @@ function shoot(src,gp){
     if(h){const o=h.object;hitZ(o.userData.z,!!o.userData.head,h.point,sg?.8:1,o.userData.limb||null)}}
   muzzle.getWorldPosition(_m);
   {const a=tracer.geometry.attributes.position;a.setXYZ(0,_m.x,_m.y,_m.z);a.setXYZ(1,end.x,end.y,end.z);a.needsUpdate=true}tracer.visible=true;muzzle.visible=true;flashT=.05;gun.rotation.x=sg?.55:.3;
-  noise(sg?.35:.18,sg?1600:2600,sg?.8:.55);try{gp?.hapticActuators?.[0]?.pulse(sg?1:.7,sg?90:50)}catch(e){}
+  play(sg?'shotgun':'pistol',sg?.9:.75,null,rnd(.95,1.05))||noise(sg?.35:.18,sg?1600:2600,sg?.8:.55);try{gp?.hapticActuators?.[0]?.pulse(sg?1:.7,sg?90:50)}catch(e){}
   if(curAmmo()===0)reload();drawHud()}
 // golpe con el bate (PC: tecla F)
 function pcMelee(){if(state!=='play'||paused)return;const p=playerPos();camera.getWorldDirection(_f);let best=null,bd=2.3;
@@ -672,10 +677,10 @@ renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),t=clock.e
         const sn=Math.sin(z.ph);
         if(z.crawl){z.aL.rotation.x=-2.7+sn*.5;z.aR.rotation.x=-2.7-sn*.5;z.b.rotation.z=Math.sin(z.ph*.5)*.12}
         else{z.lL.rotation.x=sn*.6;z.lR.rotation.x=-sn*.6;z.b.rotation.z=Math.sin(z.ph*.5)*.08;z.aL.rotation.x=-1.45+sn*.15;z.aR.rotation.x=-1.45-sn*.15}
-        const sg=sn>0?1:-1;if(sg!==z.step){z.step=sg;if(state==='play'&&d<12&&steps>0){steps--;noise(.07,z.type==='boss'?160:320,(z.type==='boss'?.35:z.type==='tank'?.2:.1),z.g.position)}}}
+        const sg=sn>0?1:-1;if(sg!==z.step){z.step=sg;if(state==='play'&&d<12&&steps>0){steps--;const sr=z.type==='boss'?.6:z.type==='tank'?.8:z.type==='runner'?1.2:rnd(.9,1.1);play('step',z.type==='boss'?1:z.type==='tank'?.7:.45,z.g.position.clone(),sr)||noise(.07,z.type==='boss'?160:320,(z.type==='boss'?.35:z.type==='tank'?.2:.1),z.g.position)}}}
       else if(state==='play'){z.atk-=dt;const base=z.crawl?-2.7:-1.45;z.aL.rotation.x=base+Math.sin(t*12)*.5;z.aR.rotation.x=base-Math.sin(t*12)*.5;if(z.atk<=0){z.atk=z.T.cd;hurt(z.T.dmg*Math.max(.3,1-.35*(z.arms||0)))}}
       z.g.lookAt(p.x,0,p.z);
-      if(state==='play'&&d<16&&Math.random()<dt*(z.type==='boss'?.12:.05)){z.head.getWorldPosition(_hp);const f=z.T.pitch*rnd(.85,1.15);tone(f,f*.65,rnd(.7,1.2),z.type==='boss'?.3:.14,'sawtooth',_hp.clone())}}
+      if(state==='play'&&d<16&&Math.random()<dt*(z.type==='boss'?.12:.05)){z.head.getWorldPosition(_hp);const f=z.T.pitch*rnd(.85,1.15),gr={normal:1,runner:1.25,tank:.8,boss:.6}[z.type]*rnd(.92,1.08);play(pick(GROWLS),z.type==='boss'?1:.7,_hp.clone(),gr)||tone(f,f*.65,rnd(.7,1.2),z.type==='boss'?.3:.14,'sawtooth',_hp.clone())}}
     for(let i=0;i<zs.length;i++)for(let j=i+1;j<zs.length;j++){if(zs[i].dead||zs[j].dead)continue;const a=zs[i].g.position,b=zs[j].g.position,dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz),m=.3*(zs[i].T.s+zs[j].T.s);
       if(d>0&&d<m){const k=(m-d)/2/d;a.x+=dx*k;a.z+=dz*k;b.x-=dx*k;b.z-=dz*k}}}
   // efectos
@@ -693,7 +698,7 @@ renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),t=clock.e
 
 // ganchos de prueba (consola)
 window.__zombi={get state(){return state},get wave(){return wave},get cash(){return cash},get hp(){return hp},get types(){return zs.filter(z=>!z.dead).map(z=>z.type)},
-  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles}},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
+  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles}},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
 }
 </script>
 </body>

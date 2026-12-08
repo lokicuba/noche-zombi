@@ -43,6 +43,9 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .ctl b{display:block;color:var(--ink);font-size:13px;margin-bottom:4px}
 .ctl ul{margin:0;padding-left:18px}
 #best{font-size:14px;color:var(--acid);margin-top:14px}
+.perfbtn{min-height:40px;font-size:14px;padding:0 14px;margin-top:12px;background:rgba(232,243,230,.08);color:var(--ink);border:1px solid rgba(232,243,230,.25)}
+#perfsum{margin-top:12px;font-size:13px;overflow-x:auto}#perfsum table{border-collapse:collapse;width:100%}#perfsum td,#perfsum th{padding:4px 6px;border-bottom:1px solid rgba(232,243,230,.15);text-align:left;white-space:nowrap}#perfsum td.n{text-align:right}
+#perfhud{position:fixed;top:12px;right:12px;background:var(--glass);padding:8px 12px;border-radius:10px;font:600 13px/1.5 Rubik,sans-serif;pointer-events:none;white-space:pre}
 .lbl{font-size:13px;color:var(--dim);margin:0 0 6px}
 </style>
 <div id="ui">
@@ -68,10 +71,12 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
     <p class="note" id="mrnote" hidden></p>
     <p class="note" id="vrnote">Para jugar en VR, abre esta página en el navegador del Quest.</p>
     <div class="ctl">
-      <div><b>En el Quest</b><ul><li>Gatillo derecho: disparar y elegir mejoras</li><li>Recargar: agarre o A, y acerca la mano izquierda a la pistola</li><li>B: cambiar de arma · X: linterna</li><li>Bate en la mano izquierda: ¡batea fuerte!</li><li>Palanca izquierda: caminar · derecha: girar</li></ul></div>
-      <div><b>En la PC</b><ul><li>Clic: disparar y elegir mejoras</li><li>WASD: caminar · Ratón: mirar</li><li>R: recargar · Q: cambiar arma</li><li>F: golpe con el bate · L: linterna · Esc: pausa</li></ul></div>
+      <div><b>En el Quest</b><ul><li>Gatillo derecho: disparar y elegir mejoras</li><li>Recargar: agarre o A, y acerca la mano izquierda a la pistola</li><li>B: cambiar de arma · X: linterna · Y: modo medición</li><li>Bate en la mano izquierda: ¡batea fuerte!</li><li>Palanca izquierda: caminar · derecha: girar</li></ul></div>
+      <div><b>En la PC</b><ul><li>Clic: disparar y elegir mejoras</li><li>WASD: caminar · Ratón: mirar</li><li>R: recargar · Q: cambiar arma</li><li>F: golpe con el bate · L: linterna · M: medición · Esc: pausa</li></ul></div>
     </div>
     <div id="best"></div>
+    <button id="perfBtn" class="perfbtn"></button>
+    <div id="perfsum" hidden></div>
   </div>
 </div>
 
@@ -80,6 +85,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .pchud{position:fixed;left:14px;bottom:14px;width:min(380px,62vw);height:auto;pointer-events:none}
 </style>
 <div id="cross" hidden></div>
+<div id="perfhud" hidden></div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -569,12 +575,12 @@ function pcMelee(){if(state!=='play'||paused)return;const p=playerPos();camera.g
 let rightCtrl=null,leftCtrl=null,leftGrip=null;
 const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i),gr=renderer.xr.getControllerGrip(i);dolly.add(c,gr);
   c.addEventListener('connected',e=>{c.userData.hand=e.data.handedness;c.userData.gp=e.data.gamepad;
-    if(e.data.handedness==='right'){rightCtrl=c;gun.position.set(0,0,0);laser.visible=true;gun.visible=true;c.add(gun)}else{leftCtrl=c;leftGrip=gr;gr.add(hud.m);gr.add(batG);batG.visible=true}});
+    if(e.data.handedness==='right'){rightCtrl=c;gun.position.set(0,0,0);laser.visible=true;gun.visible=true;c.add(gun)}else{leftCtrl=c;leftGrip=gr;gr.add(hud.m);gr.add(perfP.m);perfP.m.visible=perfOn;gr.add(batG);batG.visible=true}});
   c.addEventListener('disconnected',()=>{c.userData.gp=null;if(rightCtrl===c)rightCtrl=null;if(leftCtrl===c){leftCtrl=null;leftGrip=null;batG.visible=false}});
   c.addEventListener('selectstart',()=>{if(c.userData.hand==='right'||state==='over')shoot(c,c.userData.gp)});
   c.addEventListener('squeezestart',()=>{if(c.userData.hand==='right')reload()});
   return c});
-let turnCD=0,aWas=false,bWas=false,xWas=false;
+let turnCD=0,aWas=false,bWas=false,xWas=false,yWas=false;
 const up=new THREE.Vector3(0,1,0),_f=new THREE.Vector3(),_r=new THREE.Vector3();
 function move(fx,fz,dt){camera.getWorldDirection(_f);_f.y=0;_f.normalize();_r.crossVectors(_f,up);
   if(mr)return;dolly.position.addScaledVector(_f,-fz*2.2*dt).addScaledVector(_r,fx*2.2*dt);
@@ -586,22 +592,22 @@ function vrInput(dt){turnCD-=dt;for(const c of ctrls){const gp=c.userData.gp;if(
       dolly.position.sub(cp).applyAxisAngle(up,a).add(cp);dolly.rotation.y+=a}
     const aNow=!!gp.buttons[4]?.pressed;if(aNow&&!aWas)reload();aWas=aNow;
     const bNow=!!gp.buttons[5]?.pressed;if(bNow&&!bWas)setWeapon(weapon==='pistol'?'shotgun':'pistol');bWas=bNow}
-  if(c.userData.hand==='left'){const xNow=!!gp.buttons[4]?.pressed;if(xNow&&!xWas)toggleTorch();xWas=xNow}}}
+  if(c.userData.hand==='left'){const xNow=!!gp.buttons[4]?.pressed;if(xNow&&!xWas)toggleTorch();xWas=xNow;const yNow=!!gp.buttons[5]?.pressed;if(yNow&&!yWas)setPerf(!perfOn);yWas=yNow}}}
 function toggleTorch(){if(battery<=0&&!torchOn)return;torchOn=!torchOn;tone(1200,900,.03,.06,'square');drawHud()}
 
 // ---------- controles PC ----------
 const keys={};let yaw=0,pitch=0;
-addEventListener('keydown',e=>{keys[e.code]=true;if(mode!=='pc'||e.repeat)return;if(e.code==='KeyR')reload();else if(e.code==='KeyQ')setWeapon(weapon==='pistol'?'shotgun':'pistol');else if(e.code==='KeyF')pcMelee();else if(e.code==='KeyL')toggleTorch()});
+addEventListener('keydown',e=>{keys[e.code]=true;if(mode!=='pc'||e.repeat)return;if(e.code==='KeyR')reload();else if(e.code==='KeyQ')setWeapon(weapon==='pistol'?'shotgun':'pistol');else if(e.code==='KeyF')pcMelee();else if(e.code==='KeyL')toggleTorch();else if(e.code==='KeyM')setPerf(!perfOn)});
 addEventListener('keyup',e=>{keys[e.code]=false});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 canvas.addEventListener('mousedown',e=>{if(mode!=='pc'||e.button!==0)return;audio();
   if(document.pointerLockElement!==canvas){try{const r=canvas.requestPointerLock();r?.catch?.(()=>{})}catch(err){}}shoot(camera,null)});
 addEventListener('mousemove',e=>{if(mode!=='pc'||paused)return;if(document.pointerLockElement===canvas||(e.buttons&2)){yaw-=e.movementX*.0025;pitch=Math.max(-1.4,Math.min(1.4,pitch-e.movementY*.0025))}});
 let hadLock=false;
-document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas)hadLock=true;else if(hadLock&&mode==='pc'&&(state==='play'||state==='shop')){paused=true;pcBtn.textContent='Seguir en la PC';ui.hidden=false;cross.hidden=hud.cv.hidden=true}});
+document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement===canvas)hadLock=true;else if(hadLock&&mode==='pc'&&(state==='play'||state==='shop')){paused=true;pcBtn.textContent='Seguir en la PC';ui.hidden=false;cross.hidden=hud.cv.hidden=true;perfEl.hidden=true;showPerfSum()}});
 function pcInput(dt){camera.rotation.set(pitch,yaw,0);const x=(keys.KeyD?1:0)-(keys.KeyA?1:0),y=(keys.KeyS?1:0)-(keys.KeyW?1:0);if(x||y)move(x,y,dt)}
 
-pcBtn.addEventListener('click',()=>{audio();ui.hidden=true;cross.hidden=hud.cv.hidden=false;
+pcBtn.addEventListener('click',()=>{audio();ui.hidden=true;cross.hidden=hud.cv.hidden=false;perfEl.hidden=!perfOn;$('perfsum').hidden=true;
   const resume=paused&&!pauseReset&&mode==='pc'&&(state==='play'||state==='shop');
   if(resume){paused=false}else{mode='pc';gun.position.set(.2,-.2,-.42);laser.visible=false;gun.visible=true;camera.add(gun);yaw=pitch=0;reset()}
   mode='pc';pauseReset=false;pcBtn.textContent='Probar en la PC';try{canvas.requestPointerLock()?.catch?.(()=>{})}catch(e){}});
@@ -615,7 +621,7 @@ async function startXR(kind){audio();try{
     if(s.visibilityState!=='visible'){if(state==='play'||state==='shop'){paused=true;say('Pausa',['Ponte el visor para seguir'],Infinity)}}
     else if(paused){paused=false;msg.m.visible=false;if(state==='play')say('¡Sigue!',[],1.2)}});
   if(mr)say('Invasión en casa',['Se abren portales en tu cuarto','Mira a tu alrededor'],3.5);
-  s.addEventListener('end',()=>{setMR(false);mode='menu';state='menu';paused=false;msg.m.visible=false;gun.visible=false;batG.visible=false;camera.add(gun);clearLoot();dolly.position.set(0,0,0);dolly.rotation.set(0,0,0);
+  s.addEventListener('end',()=>{showPerfSum();perfP.m.visible=false;setMR(false);mode='menu';state='menu';paused=false;msg.m.visible=false;gun.visible=false;batG.visible=false;camera.add(gun);clearLoot();dolly.position.set(0,0,0);dolly.rotation.set(0,0,0);
     camera.position.set(0,1.6,0);ui.hidden=false;clearShop();clearZ();setAmb();for(let i=0;i<5;i++)spawn('normal',true)})
 }catch(e){setMR(false);$('vrnote').hidden=false;$('vrnote').textContent='No se pudo entrar: '+e.message}}
 vrBtn.addEventListener('click',()=>startXR('immersive-vr'));
@@ -627,10 +633,34 @@ if(navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{if(ok)
 if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{vrBtn.disabled=!ok;vrBtn.textContent=ok?'Entrar en VR':'VR no disponible aquí';$('vrnote').hidden=ok}).catch(()=>{vrBtn.textContent='VR no disponible aquí'})}
 else vrBtn.textContent='VR no disponible aquí';
 
+// ---------- modo medición (FPS y carga en vivo) ----------
+let perfOn=false;try{perfOn=localStorage.getItem('zombiPerf')==='1'}catch(e){}
+const perf={last:0,acc:0,n:0,worst:0,cpuAcc:0,fps:0,worstMs:0,cpu:0,calls:0,tris:0,b:new Map()};
+const perfP=panel(512,170,.2,.066);perfP.m.position.set(0,.125,.06);perfP.m.rotation.x=-1.0;perfP.m.visible=false;
+const perfEl=$('perfhud'),perfBtn=$('perfBtn');
+function showPerfBtn(){perfBtn.textContent=perfOn?'📊 Modo medición: encendido':'📊 Modo medición: apagado';perfBtn.setAttribute('aria-pressed',perfOn)}
+function setPerf(v){perfOn=v;try{localStorage.setItem('zombiPerf',v?'1':'0')}catch(e){}showPerfBtn();perfP.m.visible=v&&mode==='vr';perfEl.hidden=!(v&&mode==='pc');tone(v?900:600,v?1200:400,.06,.06,'square')}
+perfBtn.addEventListener('click',()=>setPerf(!perfOn));showPerfBtn();
+const targetHz=()=>{const s=renderer.xr.getSession?.();return s&&s.frameRate?Math.round(s.frameRate):mode==='vr'?72:60};
+function perfDraw(){const hz=targetHz(),col=perf.fps>=hz-2?'#9dff3a':perf.fps>=hz*.8?'#ffd34d':'#ff5a5a',al=alive();
+  const l1=`FPS ${perf.fps.toFixed(0)} / ${hz}`,l2=`Peor cuadro ${perf.worstMs.toFixed(1)} ms · CPU juego ${perf.cpu.toFixed(1)} ms`,l3=`Llamadas ${perf.calls} · ${(perf.tris/1000).toFixed(0)}K triáng · ${al} zombies`;
+  const{ctx}=perfP;ctx.clearRect(0,0,512,170);ctx.fillStyle='rgba(6,16,11,.86)';ctx.beginPath();ctx.roundRect(4,4,504,162,22);ctx.fill();ctx.textAlign='left';
+  ctx.fillStyle=col;ctx.font='800 40px Rubik, sans-serif';ctx.fillText(l1,22,52);ctx.fillStyle='#e8f3e6';ctx.font='600 26px Rubik, sans-serif';ctx.fillText(l2,22,102);ctx.fillText(l3,22,146);perfP.tex.needsUpdate=true;
+  perfEl.textContent=l1+'\n'+l2+'\n'+l3;perfEl.style.color=col}
+function perfBucket(){if(state!=='play'&&state!=='shop')return;const k=`${mr?'Realidad mixta':mapName==='pueblo'?'Pueblo':'Cementerio'}|${wave<=2?'1–2':wave<=5?'3–5':wave<=9?'6–9':'10+'}|${torchOn&&battery>0&&!mr?'sí':'no'}`;
+  const o=perf.b.get(k)||{s:0,fps:0,minFps:999,calls:0,z:0};o.s++;o.fps+=perf.fps;o.minFps=Math.min(o.minFps,perf.fps);o.calls=Math.max(o.calls,perf.calls);o.z=Math.max(o.z,alive());perf.b.set(k,o)}
+function perfFrame(now,cpuMs){if(!perfOn){perf.last=now;return}const dt=now-perf.last;perf.last=now;if(dt>0&&dt<1000){perf.acc+=dt;perf.n++;perf.worst=Math.max(perf.worst,dt);perf.cpuAcc+=cpuMs}
+  perf.calls=renderer.info.render.calls;perf.tris=renderer.info.render.triangles;
+  if(perf.acc>=1000){perf.fps=perf.n*1000/perf.acc;perf.worstMs=perf.worst;perf.cpu=perf.cpuAcc/perf.n;perf.acc=perf.n=perf.worst=perf.cpuAcc=0;perfDraw();perfBucket()}}
+function showPerfSum(){const el=$('perfsum');if(!perf.b.size){el.hidden=true;return}
+  const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let h='<b>Resultados de la medición</b> (saca una foto de esta tabla)<table><tr><th>Mapa</th><th>Oleada</th><th>Linterna</th><th>FPS medio</th><th>FPS mín</th><th>Llamadas máx</th><th>Zombies máx</th><th>Seg</th></tr>';
+  for(const[k,o]of perf.b){const[m,w,l]=k.split('|');h+=`<tr><td>${esc(m)}</td><td>${esc(w)}</td><td>${esc(l)}</td><td class="n">${(o.fps/o.s).toFixed(0)}</td><td class="n">${o.minFps.toFixed(0)}</td><td class="n">${o.calls}</td><td class="n">${o.z}</td><td class="n">${o.s}</td></tr>`}
+  el.innerHTML=h+'</table>';el.hidden=false}
 // ---------- bucle ----------
 setMap(mapName);for(let i=0;i<5;i++)spawn('normal',true);
 const clock=new THREE.Clock();
-renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
   if(mode==='menu')camera.rotation.y+=dt*.05;
   const run=!paused;
   if(run&&mode==='vr')vrInput(dt);
@@ -694,11 +724,11 @@ renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),t=clock.e
     if(P.life<=0){scene.remove(P.s,P.r);P.s.material.dispose();P.r.material.dispose();P.r.geometry.dispose();portals.splice(i,1)}}
   for(const l of lamps){if(l.br){const f=Math.random()<.08?.1:1;if(l.L)l.L.intensity=l.base*f;if(l.sp)l.sp.material.opacity=f}}
   for(const m of mists){m.a+=dt*m.v*.2;m.m.position.x+=Math.cos(m.a)*dt*m.v;m.m.position.z+=Math.sin(m.a)*dt*m.v}
-  renderer.render(scene,camera)});
+  const _cpu=performance.now()-_t0;renderer.render(scene,camera);perfFrame(performance.now(),_cpu)});
 
 // ganchos de prueba (consola)
 window.__zombi={get state(){return state},get wave(){return wave},get cash(){return cash},get hp(){return hp},get types(){return zs.filter(z=>!z.dead).map(z=>z.type)},
-  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles}},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
+  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get perf(){return {on:perfOn,fps:perf.fps,calls:perf.calls,b:[...perf.b.entries()]}},setPerf:v=>setPerf(v),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles}},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
 }
 </script>
 </body>

@@ -279,7 +279,7 @@ function buildTown(){if(townBuilt)return;townBuilt=true;const G=townG,M={};
   mergeStatic(G)}
 const inBlockT=(x,z)=>townBlockers.some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1);
 let mapName='cementerio',blockers=[];try{const m=localStorage.getItem('zombiMap');if(m==='pueblo'||m==='cementerio')mapName=m}catch(e){}
-function setMap(m){mapName=m;if(m==='pueblo')buildTown();cemG.visible=m==='cementerio';townG.visible=m==='pueblo';blockers=m==='pueblo'?townBlockers:[];
+function setMap(m){mapName=m;if(m==='pueblo')buildTown();cemG.visible=m==='cementerio';townG.visible=m==='pueblo';blockers=m==='pueblo'?townBlockers:[];if(typeof warm==='function')warm();
   try{localStorage.setItem('zombiMap',m)}catch(e){}document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-checked',b.dataset.m===m))}
 function pushOut(v,r=.35){for(const b of blockers){if(v.x>b.x0-r&&v.x<b.x1+r&&v.z>b.z0-r&&v.z<b.z1+r){const dx0=v.x-(b.x0-r),dx1=(b.x1+r)-v.x,dz0=v.z-(b.z0-r),dz1=(b.z1+r)-v.z,m=Math.min(dx0,dx1,dz0,dz1);
   if(m===dx0)v.x=b.x0-r;else if(m===dx1)v.x=b.x1+r;else if(m===dz0)v.z=b.z0-r;else v.z=b.z1+r}}return v}
@@ -308,7 +308,9 @@ for(const x of[-.017,.017])box(.03,.03,.56,gm,x,.012,-.33,shotG);box(.07,.065,.1
 box(.045,.085,.24,gripM,0,-.05,.14,shotG).rotation.x=.18;box(.012,.012,.03,new THREE.MeshBasicMaterial({color:0x9dff3a}),0,.035,-.58,shotG);
 const magMesh=new THREE.Mesh(geo(.026,.08,.035),new THREE.MeshStandardMaterial({color:0x2a2d31,metalness:.6,roughness:.5}));
 // linterna en el arma (la luz existe desde el principio para no recompilar materiales)
-const torch=new THREE.SpotLight(0xfff0d0,0,26,.4,.55,1.2);torch.position.set(0,-.03,-.1);gun.add(torch);const torchTgt=new THREE.Object3D();torchTgt.position.set(0,-.03,-5);gun.add(torchTgt);torch.target=torchTgt;
+// va en un soporte aparte que copia la posición del arma: así la luz cuenta siempre y no se recompila nada al empezar
+const torchRig=new THREE.Object3D();torchRig.matrixAutoUpdate=false;scene.add(torchRig);
+const torch=new THREE.SpotLight(0xfff0d0,0,26,.4,.55,1.2);torch.position.set(0,-.03,-.1);torchRig.add(torch);const torchTgt=new THREE.Object3D();torchTgt.position.set(0,-.03,-5);torchRig.add(torchTgt);torch.target=torchTgt;
 box(.03,.03,.05,gm,0,-.035,-.12,gun);const lens=box(.024,.024,.004,new THREE.MeshBasicMaterial({color:0xfff6dd}),0,-.035,-.147,gun);
 const beamTex=ctex(8,(x,s)=>{const g=x.createLinearGradient(0,0,0,s);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,s,s)});beamTex.wrapS=beamTex.wrapT=THREE.ClampToEdgeWrapping;
 const beamGeo=new THREE.ConeGeometry(1.5,6,20,1,true);beamGeo.translate(0,-3,0);beamGeo.rotateX(Math.PI/2);
@@ -397,7 +399,7 @@ document.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>
 
 // ---------- zombies ----------
 const cloths=[0x3a3f5a,0x5a3a3a,0x3f4a3a,0x2f2f2f,0x4a3a2a];
-const EYES={normal:new THREE.MeshBasicMaterial({color:0xff2020}),runner:new THREE.MeshBasicMaterial({color:0xffd020}),tank:new THREE.MeshBasicMaterial({color:0xff2020}),boss:new THREE.MeshBasicMaterial({color:0xff6a00})};
+const EYEC={normal:0xff2020,runner:0xffd020,tank:0xff2020,boss:0xff6a00};
 const TYPES={
   normal:{s:1,skins:[0x5c7a3a,0x6b8a45,0x4f6b35,0x7a8a4a],dmg:10,cd:1.1,pts:100,headKill:true,pitch:95,w:.5},
   runner:{s:.85,skins:[0x9a6a4a,0x8a5a40],dmg:7,cd:.8,pts:120,headKill:true,pitch:150,w:.42},
@@ -408,36 +410,52 @@ const RG={cap:new Map(),sph:new Map(),cyl:new Map()};
 const cap=(r,l)=>{const k=r+'|'+l;return RG.cap.get(k)||RG.cap.set(k,new THREE.CapsuleGeometry(r,l,3,8)).get(k)};
 const sph=(r,ws=10,hs=8)=>{const k=r+'|'+ws;return RG.sph.get(k)||RG.sph.set(k,new THREE.SphereGeometry(r,ws,hs)).get(k)};
 const cyl=(a,b,h)=>{const k=a+'|'+b+'|'+h;return RG.cyl.get(k)||RG.cyl.set(k,new THREE.CylinderGeometry(a,b,h,10)).get(k)};
-function bakeParts(list,mat){const gs=list.map(([g,x,y,z,rx,ry,rz,c,sc])=>{const q=g.index?g.toNonIndexed():g.clone();
-    q.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),new THREE.Quaternion().setFromEuler(new THREE.Euler(rx,ry,rz)),sc?new THREE.Vector3(...sc):new THREE.Vector3(1,1,1)));
+const _M4=new THREE.Matrix4(),_V3=new THREE.Vector3(),_Q=new THREE.Quaternion(),_E=new THREE.Euler(),_S3=new THREE.Vector3();
+// une piezas en una sola geometría con color por vértice; "glow" marca los ojos (brillan); bone>=0 la prepara para esqueleto rígido
+function bakeGeo(list,ox=0,oy=0,oz=0,bone=-1){const gs=list.map(([g,x,y,z,rx,ry,rz,c,sc,gl])=>{const q=g.index?g.toNonIndexed():g.clone();
+    q.applyMatrix4(_M4.compose(_V3.set(x+ox,y+oy,z+oz),_Q.setFromEuler(_E.set(rx,ry,rz)),sc?_S3.set(...sc):_S3.set(1,1,1)));
     for(const k of Object.keys(q.attributes))if(!['position','normal','uv'].includes(k))q.deleteAttribute(k);
-    const n=q.attributes.position.count,col=new Float32Array(n*3),cc=new THREE.Color(c);for(let i=0;i<n;i++){col[i*3]=cc.r;col[i*3+1]=cc.g;col[i*3+2]=cc.b}q.setAttribute('color',new THREE.BufferAttribute(col,3));return q});
-  const g=mergeGeometries(gs,false);gs.forEach(x=>x.dispose());return new THREE.Mesh(g,mat)}
+    const n=q.attributes.position.count,col=new Float32Array(n*3),cc=new THREE.Color(c);for(let i=0;i<n;i++){col[i*3]=cc.r;col[i*3+1]=cc.g;col[i*3+2]=cc.b}
+    q.setAttribute('color',new THREE.BufferAttribute(col,3));q.setAttribute('glow',new THREE.BufferAttribute(new Float32Array(n).fill(gl?1:0),1));
+    if(bone>=0){const si=new Uint16Array(n*4),sw=new Float32Array(n*4);for(let i=0;i<n;i++){si[i*4]=bone;sw[i*4]=1}q.setAttribute('skinIndex',new THREE.Uint16BufferAttribute(si,4));q.setAttribute('skinWeight',new THREE.Float32BufferAttribute(sw,4))}
+    return q});
+  const g=mergeGeometries(gs,false);gs.forEach(x=>x.dispose());return g}
+function bakeParts(list,mat){return new THREE.Mesh(bakeGeo(list),mat)}
+// los ojos brillan sin material aparte (una llamada de dibujo menos por zombie)
+const ZGLOW=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float glow;varying float vGlow;').replace('#include <begin_vertex>','#include <begin_vertex>\nvGlow=glow;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vGlow;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*vGlow*2.5;')};
+// cajas invisibles para los impactos (rayos baratos, como hará el modelo .glb)
+const HITM=new THREE.MeshBasicMaterial(),HITG={body:new THREE.BoxGeometry(1,.78,.34),head:new THREE.SphereGeometry(.21,8,6),leg:new THREE.BoxGeometry(.21,.86,.24),arm:new THREE.BoxGeometry(.18,.86,.18)};
 function makeZombie(type){const T=TYPES[type],g=new THREE.Group(),b=new THREE.Group();g.add(b);g.scale.setScalar(T.s);
-  const skin=pick(T.skins),shirt=type==='boss'?0x3a2020:pick(cloths),pants=pick([0x2a2f3a,0x3a3328,0x2a2a2a,0x34402e]);
-  const zm=new THREE.MeshStandardMaterial({map:TX.zgrime,normalMap:fabricN||NM.zgrime,vertexColors:true,roughness:.88});if(fabricN)zm.normalScale.set(.6,.6);
-  const leg=(x,n)=>{const p=new THREE.Group();p.position.set(x,.85,0);const m=bakeParts([[cap(.1,.36),0,-.22,0,0,0,0,pants],[cap(.085,.3),0,-.6,0,0,0,0,pants],[geo(.2,.1,.3),0,-.8,.05,0,0,0,0x1a1612],[sph(.1,8,6),0,-.79,.13,0,0,0,0x1a1612,[1,.55,1]]],zm);m.userData.limb=n;p.add(m);b.add(p);return p};
-  const arm=(x,n)=>{const p=new THREE.Group();p.position.set(x,1.45,0);const m=bakeParts([[sph(.1,10,8),0,0,0,0,0,0,shirt],[cap(.085,.16),0,-.16,0,0,0,0,shirt],[cap(.065,.3),0,-.48,0,0,0,0,skin],[sph(.07,8,6),0,-.73,.01,0,0,0,skin,[1,.85,.6]],
-    [geo(.022,.1,.022),-.04,-.82,.02,.2,0,0,skin],[geo(.022,.11,.022),0,-.83,.02,.25,0,0,skin],[geo(.022,.1,.022),.04,-.82,.02,.2,0,0,skin]],zm);m.userData.limb=n;p.add(m);b.add(p);return p};
-  const lL=leg(-.13,'lL'),lR=leg(.13,'lR');
+  const skin=pick(T.skins),shirt=type==='boss'?0x3a2020:pick(cloths),pants=pick([0x2a2f3a,0x3a3328,0x2a2a2a,0x34402e]),eye=EYEC[type];
+  const zm=new THREE.MeshStandardMaterial({map:TX.zgrime,normalMap:fabricN||NM.zgrime,vertexColors:true,roughness:.88});if(fabricN)zm.normalScale.set(.6,.6);zm.onBeforeCompile=ZGLOW;
+  const legP=[[cap(.1,.36),0,-.22,0,0,0,0,pants],[cap(.085,.3),0,-.6,0,0,0,0,pants],[geo(.2,.1,.3),0,-.8,.05,0,0,0,0x1a1612],[sph(.1,8,6),0,-.79,.13,0,0,0,0x1a1612,[1,.55,1]]];
+  const armP=[[sph(.1,10,8),0,0,0,0,0,0,shirt],[cap(.085,.16),0,-.16,0,0,0,0,shirt],[cap(.065,.3),0,-.48,0,0,0,0,skin],[sph(.07,8,6),0,-.73,.01,0,0,0,skin,[1,.85,.6]],
+    [geo(.022,.1,.022),-.04,-.82,.02,.2,0,0,skin],[geo(.022,.11,.022),0,-.83,.02,.25,0,0,skin],[geo(.022,.1,.022),.04,-.82,.02,.2,0,0,skin]];
   const body=[[cyl(T.w/2,T.w/2*.85,.62),0,1.18,0,0,0,0,shirt,[1,1,.3/T.w*1.1]],[sph(T.w/2,10,6),0,1.47,0,0,0,0,shirt,[1,.35,.3/T.w*1.1]],[cyl(T.w/2*.85,T.w/2*.8,.14),0,.85,0,0,0,0,pants,[1,1,.3/T.w*1.1]],[cyl(.07,.08,.16),0,1.55,0,0,0,0,skin]];
   if(Math.random()<.35)body.push([geo(.12,.16,.02),rnd(-.1,.1),1.2,.145,0,0,0,0xd8d0b8]);
   if(Math.random()<.4)body.push([geo(T.w*.5,.18,.02),rnd(-.08,.08),1.0,.142,0,0,rnd(-.3,.3),0x6a1010]);
-  b.add(bakeParts(body,zm));
-  const head=new THREE.Group();head.position.set(0,1.72,0);head.rotation.z=rnd(-.15,.15);b.add(head);
   const hp=[[sph(.18,12,10),0,.02,0,0,0,0,skin,[1,1.08,1.02]],[geo(.24,.07,.2),0,-.13,.03,.25,0,0,skin],[geo(.15,.05,.03),0,-.1,.15,.25,0,0,0x1a0505],[geo(.05,.07,.06),0,-.01,.18,0,0,0,skin],
-    [geo(.26,.04,.06),0,.08,.155,0,0,0,0x2a2a20],[geo(.04,.08,.05),-.185,0,0,0,0,0,skin],[geo(.04,.08,.05),.185,0,0,0,0,0,skin],[geo(.1,.03,.02),rnd(-.08,.08),.12,.17,0,0,rnd(-.4,.4),0x4a1010]];
+    [geo(.26,.04,.06),0,.08,.155,0,0,0,0x2a2a20],[geo(.04,.08,.05),-.185,0,0,0,0,0,skin],[geo(.04,.08,.05),.185,0,0,0,0,0,skin],[geo(.1,.03,.02),rnd(-.08,.08),.12,.17,0,0,rnd(-.4,.4),0x4a1010],
+    [sph(.032,8,6),-.07,.03,.155,0,0,0,eye,null,1],[sph(.032,8,6),.07,.03,.155,0,0,0,eye,null,1]];
   if(Math.random()<.6)for(let i=0;i<4;i++)hp.push([sph(.07,6,4),rnd(-.1,.1),.17,rnd(-.1,.06),0,0,0,0x15120f,[1,.5,1]]);
-  const hm=bakeParts(hp,zm);hm.userData.head=true;head.add(hm);
-  const em=bakeParts([[sph(.032,8,6),-.07,.03,.155,0,0,0,0xffffff],[sph(.032,8,6),.07,.03,.155,0,0,0,0xffffff]],EYES[type]);em.userData.head=true;head.add(em);
-  const ax=T.w/2+.08,aL=arm(-ax,'aL'),aR=arm(ax,'aR');aL.rotation.x=aR.rotation.x=-1.45;
-  const z={type,T,g,b,lL,lR,aL,aR,head,mats:[zm],hp:1,max:1,speed:.6,ph:rnd(0,6),step:0,atk:.6,flash:0,dead:false,dt:0,bar:null};
+  const ax=T.w/2+.08,PIV={root:[0,0],lL:[-.13,.85],lR:[.13,.85],aL:[-ax,1.45],aR:[ax,1.45],head:[0,1.72]},bones={};
+  for(const k in PIV){const o=new THREE.Bone();o.position.set(PIV[k][0],PIV[k][1],0);b.add(o);bones[k]=o}
+  const LP={lL:legP,lR:legP,aL:armP,aR:armP},order=['root','lL','lR','aL','aR','head'],lists={root:body,lL:legP,lR:legP,aL:armP,aR:armP,head:hp};
+  const parts=order.map((k,i)=>bakeGeo(lists[k],PIV[k][0],PIV[k][1],0,i)),geom=mergeGeometries(parts,false);parts.forEach(x=>x.dispose());
+  const sm=new THREE.SkinnedMesh(geom,zm);b.add(sm);g.updateMatrixWorld(true);sm.bind(new THREE.Skeleton(order.map(k=>bones[k])));
+  sm.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,1,.15),1.4);
+  const{lL,lR,aL,aR,head}=bones;head.rotation.z=rnd(-.15,.15);aL.rotation.x=aR.rotation.x=-1.45;
+  const hb=(geo,par,x,y,z,ud,sx=1)=>{const m=new THREE.Mesh(geo,HITM);m.visible=false;m.position.set(x,y,z);m.scale.x=sx;Object.assign(m.userData,ud,{hitbox:true});par.add(m);return m};
+  const hits={body:hb(HITG.body,bones.root,0,1.18,0,{},T.w),head:hb(HITG.head,head,0,.02,0,{head:true}),lL:hb(HITG.leg,lL,0,-.42,0,{limb:'lL'}),lR:hb(HITG.leg,lR,0,-.42,0,{limb:'lR'}),aL:hb(HITG.arm,aL,0,-.4,.01,{limb:'aL'}),aR:hb(HITG.arm,aR,0,-.4,.01,{limb:'aR'})};
+  const z={type,T,g,b,lL,lR,aL,aR,head,sm,hits,LP,cut:{},mats:[zm],hp:1,max:1,speed:.6,ph:rnd(0,6),step:0,atk:.6,flash:0,dead:false,dt:0,bar:null};
   g.traverse(o=>{if(o.isMesh)o.userData.z=z});
   if(type==='boss'){z.bar=panel(256,48,.5,.09);z.bar.m.position.set(0,2.1,0);z.bar.m.userData.nohit=true;b.add(z.bar.m)}
   scene.add(g);zs.push(z);return z}
+const hideBone=(z,k)=>{z[k].scale.setScalar(1e-4);if(z.hits[k])z.hits[k].userData.off=true};
 function drawBar(z){const{ctx,tex}=z.bar;ctx.clearRect(0,0,256,48);ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,0,256,48);ctx.fillStyle='#ff6a00';ctx.fillRect(6,6,244*Math.max(0,z.hp)/z.max,36);
   ctx.fillStyle='#fff';ctx.font='800 26px Rubik, sans-serif';ctx.textAlign='center';ctx.fillText('JEFE',128,34);tex.needsUpdate=true}
-function rebuild(){zParts=[];for(const z of zs)if(!z.dead)z.g.traverse(o=>{if(o.isMesh&&o.visible&&!o.userData.nohit)zParts.push(o)})}
+function rebuild(){zParts=[];for(const z of zs)if(!z.dead)for(const k in z.hits)if(!z.hits[k].userData.off)zParts.push(z.hits[k])}
 const alive=()=>zs.reduce((n,z)=>n+(z.dead?0:1),0);
 const _p=new THREE.Vector3();
 function playerPos(){camera.getWorldPosition(_p);return _p}
@@ -451,7 +469,7 @@ function spawn(type,menu=false){const p=playerPos(),[x,z]=menu?spawnPoint(p,7,14
   zz.hp=zz.max=Math.max(1,Math.round(hp*D().hp));
   zz.speed=menu?.35:(type==='runner'?Math.min(3.2,sp*1.7):type==='tank'?sp*.6:type==='boss'?.8+wave*.03:sp)*D().spd;
   if(zz.bar)drawBar(zz);rebuild();return zz}
-function disposeZ(z){scene.remove(z.g);z.g.traverse(o=>{if(o.isMesh&&o!==z.bar?.m)o.geometry.dispose()});z.mats.forEach(m=>m.dispose());if(z.bar){z.bar.tex.dispose();z.bar.m.material.dispose();z.bar.m.geometry.dispose()}}
+function disposeZ(z){scene.remove(z.g);z.g.traverse(o=>{if(o.isMesh&&o!==z.bar?.m&&!o.userData.hitbox)o.geometry.dispose()});z.sm?.skeleton.dispose();z.mats.forEach(m=>m.dispose());if(z.bar){z.bar.tex.dispose();z.bar.m.material.dispose();z.bar.m.geometry.dispose()}}
 function clearZ(){for(const z of zs)disposeZ(z);zs.length=0;rebuild()}
 
 // ---------- estado del juego ----------
@@ -497,7 +515,7 @@ const _hp=new THREE.Vector3();
 function hitZ(z,head,pt,mul=1,limb=null,melee=false){if(z.dead)return;blood(pt,head?22:10);play(melee?'bat_hit':'hit_body',melee?.9:.6,pt,rnd(.9,1.1))||noise(.12,melee?400:900,melee?.4:.25);
   const d=head?(z.T.headKill&&!melee?999:DMG()*3*mul):DMG()*mul;z.hp-=d;
   if(limb&&z.hp>0)dismember(z,limb);z.mats.forEach(m=>m.emissive.setHex(0x661111));z.flash=.1;if(z.bar)drawBar(z);
-  if(z.hp<=0){z.dead=true;z.dt=0;dropLoot(z);bloodPool(z.g.position.x,z.g.position.z,rnd(1.1,1.7)*z.T.s);if(head&&z.T.headKill&&!melee)z.head.visible=false;if(z.bar)z.bar.m.visible=false;const pts=z.T.pts+(head?50:0);score+=pts;cash+=pts;
+  if(z.hp<=0){z.dead=true;z.dt=0;dropLoot(z);bloodPool(z.g.position.x,z.g.position.z,rnd(1.1,1.7)*z.T.s);if(head&&z.T.headKill&&!melee)hideBone(z,'head');if(z.bar)z.bar.m.visible=false;const pts=z.T.pts+(head?50:0);score+=pts;cash+=pts;
     z.head.getWorldPosition(_hp);play('thud',.8,z.g.position.clone(),z.type==='boss'?.6:rnd(.9,1.1))||tone(z.T.pitch*1.3,z.T.pitch*.5,.6,.12,'sawtooth',_hp.clone());if(z.type==='boss')say('¡Jefe derrotado!',['+1000 puntos'],2.5);rebuild();drawHud()}
   else if(z.type==='normal'||z.type==='runner'||melee){const p=playerPos(),k=new THREE.Vector3(z.g.position.x-p.x,0,z.g.position.z-p.z).normalize();z.g.position.addScaledVector(k,melee?(z.type==='boss'?.15:.8):.35)}}
 // ---------- portales (realidad mixta) ----------
@@ -506,12 +524,12 @@ const portals=[];function portal(x,z){const s=new THREE.Sprite(new THREE.SpriteM
   r.rotation.x=-Math.PI/2;r.position.set(x,.02,z);scene.add(r);portals.push({s,r,life:2.6});_hp.set(x,1,z);tone(220,90,1.2,.18,'sine',_hp.clone())}
 // ---------- desmembrar ----------
 const gore=[];
-function dismember(z,limb){const isLeg=limb[0]==='l',grp=z[limb];if(!grp.visible)return;
+function dismember(z,limb){const isLeg=limb[0]==='l',grp=z[limb];if(z.cut[limb])return;
   if(isLeg&&(z.type==='tank'||z.type==='boss'))return;if(Math.random()>(isLeg?.45:.4))return;
-  const c=new THREE.Group();for(const k of grp.children)if(k.isMesh){const m=new THREE.Mesh(k.geometry,k.material);m.position.copy(k.position);m.rotation.copy(k.rotation);c.add(m)}grp.getWorldPosition(c.position);grp.getWorldQuaternion(c.quaternion);c.scale.setScalar(z.T.s);scene.add(c);
+  const c=bakeParts(z.LP[limb],z.mats[0]);c.userData.own=true;grp.getWorldPosition(c.position);grp.getWorldQuaternion(c.quaternion);c.scale.setScalar(z.T.s);scene.add(c);
   gore.push({o:c,v:new THREE.Vector3(rnd(-1.5,1.5),rnd(1.5,3),rnd(-1.5,1.5)),w:new THREE.Vector3(rnd(-6,6),rnd(-6,6),rnd(-6,6)),life:3});
-  grp.visible=false;grp.getWorldPosition(_hp);blood(_hp.clone(),16);noise(.2,600,.3);
-  if(isLeg&&!z.crawl){z.crawl=true;z.speed*=.45;z.b.position.z=-1.35;z.b.rotation.x=1.3;z.lL.visible=z.lR.visible=false}
+  grp.getWorldPosition(_hp);z.cut[limb]=true;hideBone(z,limb);blood(_hp.clone(),16);noise(.2,600,.3);
+  if(isLeg&&!z.crawl){z.crawl=true;z.speed*=.45;z.b.position.z=-1.35;z.b.rotation.x=1.3;z.cut.lL=z.cut.lR=true;hideBone(z,'lL');hideBone(z,'lR')}
   if(!isLeg)z.arms=(z.arms||0)+1;rebuild()}
 // ---------- botín ----------
 const loot=[];const lootG=new THREE.BoxGeometry(.22,.22,.22);
@@ -519,7 +537,7 @@ const LOOT={vida:{c:0xff3b3b,t:'+15 vida'},luz:{c:0xffe14d,t:'+40% batería'},pl
 function dropLoot(z){if(Math.random()>.38)return;const k=pick(['vida','luz','plata','plata']);const m=new THREE.Mesh(lootG,new THREE.MeshBasicMaterial({color:LOOT[k].c}));
   const gl=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.soft,color:LOOT[k].c,transparent:true,opacity:.6,depthWrite:false,blending:THREE.AdditiveBlending}));gl.scale.set(.9,.9,1);m.add(gl);
   m.position.set(z.g.position.x,.4,z.g.position.z);scene.add(m);loot.push({m,k,life:25})}
-function clearLoot(){for(const l of loot){scene.remove(l.m);l.m.material.dispose();l.m.children[0].material.dispose()}loot.length=0;for(const g of gore)scene.remove(g.o);gore.length=0}
+function clearLoot(){for(const l of loot){scene.remove(l.m);l.m.material.dispose();l.m.children[0].material.dispose()}loot.length=0;for(const g of gore){scene.remove(g.o);if(g.o.userData.own)g.o.geometry.dispose()}gore.length=0}
 function takeLoot(l){if(l.k==='vida')hp=Math.min(100,hp+15);else if(l.k==='luz')battery=Math.min(100,battery+40);else{cash+=75;score+=0}
   tone(660,990,.15,.12,'triangle');say(LOOT[l.k].t,[],1);drawHud()}
 
@@ -613,7 +631,7 @@ pcBtn.addEventListener('click',()=>{audio();ui.hidden=true;cross.hidden=hud.cv.h
   mode='pc';pauseReset=false;pcBtn.textContent='Probar en la PC';try{canvas.requestPointerLock()?.catch?.(()=>{})}catch(e){}});
 
 function setMR(on){mr=on;scene.background=on?null:new THREE.Color(FOG);scene.fog=on?null:new THREE.FogExp2(FOG,0.04);
-  for(const o of skyParts)o.visible=!on;cemG.visible=!on&&mapName==='cementerio';townG.visible=!on&&mapName==='pueblo';blockers=on?[]:mapName==='pueblo'?townBlockers:[]}
+  for(const o of skyParts)o.visible=!on;cemG.visible=!on&&mapName==='cementerio';townG.visible=!on&&mapName==='pueblo';blockers=on?[]:mapName==='pueblo'?townBlockers:[];if(typeof warm==='function')warm()}
 async function startXR(kind){audio();try{
   const s=await navigator.xr.requestSession(kind,kind==='immersive-ar'?{requiredFeatures:['local-floor']}:{optionalFeatures:['local-floor','bounded-floor']});
   setMR(kind==='immersive-ar');await renderer.xr.setSession(s);try{if(s.supportedFrameRates&&[...s.supportedFrameRates].includes(90))s.updateTargetFrameRate(90).catch(()=>{})}catch(e){}mode='vr';paused=false;ui.hidden=true;cross.hidden=hud.cv.hidden=true;camera.rotation.set(0,0,0);reset();
@@ -659,6 +677,11 @@ function showPerfSum(){const el=$('perfsum');if(!perf.b.size){el.hidden=true;ret
   el.innerHTML=h+'</table>';el.hidden=false}
 // ---------- bucle ----------
 setMap(mapName);for(let i=0;i<5;i++)spawn('normal',true);
+// precarga: compila todos los materiales antes de jugar (quita el tirón del primer segundo)
+const warmM=new THREE.MeshStandardMaterial({map:TX.zgrime,normalMap:NM.zgrime,vertexColors:true,roughness:.88});warmM.onBeforeCompile=ZGLOW;
+const warmO=bakeParts([[sph(.05,6,4),0,-60,0,0,0,0,0xffffff]],warmM);warmO.visible=false;scene.add(warmO);
+function warm(){try{renderer.compile(scene,camera)}catch(e){}}
+warm();setTimeout(warm,4000);setTimeout(warm,12000);
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
   if(mode==='menu')camera.rotation.y+=dt*.05;
@@ -692,7 +715,7 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
     if(state==='play'&&Math.hypot(l.m.position.x-p.x,l.m.position.z-p.z)<1.1){takeLoot(l);l.life=0}
     if(l.life<=0){scene.remove(l.m);l.m.material.dispose();l.m.children[0].material.dispose();loot.splice(i,1)}}
    for(let i=gore.length-1;i>=0;i--){const g=gore[i];g.life-=dt;if(g.o.position.y>.06){g.v.y-=9.8*dt;g.o.position.addScaledVector(g.v,dt);g.o.rotation.x+=g.w.x*dt;g.o.rotation.z+=g.w.z*dt}
-    if(g.life<=0){scene.remove(g.o);gore.splice(i,1)}}}
+    if(g.life<=0){scene.remove(g.o);if(g.o.userData.own)g.o.geometry.dispose();gore.splice(i,1)}}}
   if(run&&(state==='play'||state==='shop')){hudT-=dt;if(hudT<=0){hudT=.1;drawHud()}}
   // zombies
   if(run){const p=playerPos();let steps=3;
@@ -724,11 +747,12 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
     if(P.life<=0){scene.remove(P.s,P.r);P.s.material.dispose();P.r.material.dispose();P.r.geometry.dispose();portals.splice(i,1)}}
   for(const l of lamps){if(l.br){const f=Math.random()<.08?.1:1;if(l.L)l.L.intensity=l.base*f;if(l.sp)l.sp.material.opacity=f}}
   for(const m of mists){m.a+=dt*m.v*.2;m.m.position.x+=Math.cos(m.a)*dt*m.v;m.m.position.z+=Math.sin(m.a)*dt*m.v}
+  gun.updateWorldMatrix(true,false);torchRig.matrix.copy(gun.matrixWorld);torchRig.matrixWorldNeedsUpdate=true;
   const _cpu=performance.now()-_t0;renderer.render(scene,camera);perfFrame(performance.now(),_cpu)});
 
 // ganchos de prueba (consola)
 window.__zombi={get state(){return state},get wave(){return wave},get cash(){return cash},get hp(){return hp},get types(){return zs.filter(z=>!z.dead).map(z=>z.type)},
-  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get perf(){return {on:perfOn,fps:perf.fps,calls:perf.calls,b:[...perf.b.entries()]}},setPerf:v=>setPerf(v),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles}},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
+  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get perf(){return {on:perfOn,fps:perf.fps,calls:perf.calls,b:[...perf.b.entries()]}},setPerf:v=>setPerf(v),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles,progs:renderer.info.programs.length}},spawnN(t='normal'){spawn(t)},aimShoot(i,k){const z=zs.filter(z=>!z.dead)[i];if(!z)return 'none';const h=z.hits[k];h.getWorldPosition(_hp);const c=playerPos().clone(),d=_hp.clone().sub(c);yaw=Math.atan2(-d.x,-d.z);pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld(true);const hp0=z.hp;shoot(camera,null);return {hp0,hp:z.hp,dead:z.dead,cut:{...z.cut},crawl:!!z.crawl,parts:zParts.length}},zinfo(){return zs.map(z=>({t:z.type,dead:z.dead,cut:Object.keys(z.cut)}))},breakdown(){const c={};scene.traverseVisible(o=>{if(!(o.isMesh||o.isPoints||o.isLine||o.isSprite))return;let k=o.userData.z?'zombie':'otro';if(k==='otro'){let q=o;while(q&&q.parent!==scene)q=q.parent;k=q===o?(o.isInstancedMesh?'inst':o.material?.type||'?'):(q.name||q.type+'#'+scene.children.indexOf(q)+'('+q.children.length+')')+(o.isInstancedMesh?'/inst':'')}c[k]=(c[k]||0)+1});return c},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
 }
 </script>
 </body>

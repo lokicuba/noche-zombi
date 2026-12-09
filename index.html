@@ -44,7 +44,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .ctl ul{margin:0;padding-left:18px}
 #best{font-size:14px;color:var(--acid);margin-top:14px}
 .perfbtn{min-height:40px;font-size:14px;padding:0 14px;margin-top:12px;background:rgba(232,243,230,.08);color:var(--ink);border:1px solid rgba(232,243,230,.25)}
-#perfsum{margin-top:12px;font-size:13px;overflow-x:auto}#perfsum table{border-collapse:collapse;width:100%}#perfsum td,#perfsum th{padding:4px 6px;border-bottom:1px solid rgba(232,243,230,.15);text-align:left;white-space:nowrap}#perfsum td.n{text-align:right}
+#perfsum{margin-top:12px;font-size:13px;overflow-x:auto}#perfsum table{border-collapse:collapse;width:100%}#perfsum .tir{margin:6px 0 0 18px;padding:0;line-height:1.45}#perfsum td,#perfsum th{padding:3px 4px;font-size:12px;border-bottom:1px solid rgba(232,243,230,.15);text-align:left;white-space:nowrap}#perfsum td.n{text-align:right}
 #perfhud{position:fixed;top:12px;right:12px;background:var(--glass);padding:8px 12px;border-radius:10px;font:600 13px/1.5 Rubik,sans-serif;pointer-events:none;white-space:pre}
 .lbl{font-size:13px;color:var(--dim);margin:0 0 6px}
 </style>
@@ -147,7 +147,13 @@ const NM={ground:normalFrom(TX.ground,3),stone:normalFrom(TX.stone,4),bark:norma
 const poolTex=ctex(64,(x,s)=>{const g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.6,'rgba(255,255,255,.9)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,s,s)});poolTex.wrapS=poolTex.wrapT=THREE.ClampToEdgeWrapping;
 
 // ---------- mundo ----------
-const hemi=new THREE.HemisphereLight(0x8aa3c8,0x1a2414,1.1);scene.add(hemi);
+const hemi=new THREE.HemisphereLight(0x8aa3c8,0x1a2414,1.1);scene.add(hemi);let hemiB=1.1,moonB=1.1;
+// relámpagos de vez en cuando: solo sube la luz que ya existe (no cuesta nada) + trueno sintetizado
+let boltT=rnd(18,35),boltSeq=[],boltK=0;
+function lightning(dt,play){if(!play||mr){boltK=0;return 0}boltT-=dt;
+  if(boltT<=0&&!boltSeq.length){boltT=rnd(25,60);boltSeq=[[0,.9],[.07,0],[.13,1],[.22,.35],[.34,0]];boltK=0;pev('relámpago');const d=rnd(.8,2.6);setTimeout(()=>{if(state==='play'&&!paused&&!mr)thunder(d)},d*1000)}
+  if(boltSeq.length){boltK+=dt;let v=0;while(boltSeq.length>1&&boltK>=boltSeq[1][0])boltSeq.shift();v=boltSeq[0][1];if(boltSeq.length===1&&boltK>boltSeq[0][0]+.05){boltSeq=[];v=0}return v}return 0}
+function thunder(dist){const v=Math.max(.25,1-dist/3);noise(2.4,120,.55*v);setTimeout(()=>noise(1.6,70,.45*v),180);setTimeout(()=>noise(1.2,55,.3*v),650)}
 const moon=new THREE.DirectionalLight(0xbcd4ff,1.1);moon.position.set(-20,30,-10);scene.add(moon);
 // cielo con degradado y estrellas
 const skyT=ctex(16,(x,s)=>{const g=x.createLinearGradient(0,0,0,s);g.addColorStop(0,'#03060d');g.addColorStop(.42,'#0a1424');g.addColorStop(.5,'#0b1712');g.addColorStop(1,'#0b1712');x.fillStyle=g;x.fillRect(0,0,s,s)});
@@ -312,6 +318,7 @@ const magMesh=new THREE.Mesh(geo(.026,.08,.035),new THREE.MeshStandardMaterial({
 // linterna en el arma (la luz existe desde el principio para no recompilar materiales)
 // va en un soporte aparte que copia la posición del arma: así la luz cuenta siempre y no se recompila nada al empezar
 const torchRig=new THREE.Object3D();torchRig.matrixAutoUpdate=false;scene.add(torchRig);
+const muzzleL=new THREE.PointLight(0xffb45a,0,7,2);muzzleL.position.set(0,-.02,-.28);torchRig.add(muzzleL);
 const torch=new THREE.SpotLight(0xfff0d0,0,26,.4,.55,1.2);torch.position.set(0,-.03,-.1);torchRig.add(torch);const torchTgt=new THREE.Object3D();torchTgt.position.set(0,-.03,-5);torchRig.add(torchTgt);torch.target=torchTgt;
 box(.03,.03,.05,gm,0,-.035,-.12,gun);const lens=box(.024,.024,.004,new THREE.MeshBasicMaterial({color:0xfff6dd}),0,-.035,-.147,gun);
 const beamTex=ctex(8,(x,s)=>{const g=x.createLinearGradient(0,0,0,s);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,s,s)});beamTex.wrapS=beamTex.wrapT=THREE.ClampToEdgeWrapping;
@@ -425,7 +432,9 @@ function bakeGeo(list,ox=0,oy=0,oz=0,bone=-1){const gs=list.map(([g,x,y,z,rx,ry,
 function bakeParts(list,mat){return new THREE.Mesh(bakeGeo(list),mat)}
 // los ojos brillan sin material aparte (una llamada de dibujo menos por zombie)
 const ZGLOW=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float glow;varying float vGlow;').replace('#include <begin_vertex>','#include <begin_vertex>\nvGlow=glow;');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vGlow;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*vGlow*2.5;')};
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vGlow;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vColor.rgb*vGlow*2.5;\nfloat rimF=1.-abs(dot(normal,normalize(vViewPosition)));totalEmissiveRadiance+=vec3(.08,.13,.2)*rimF*rimF*rimF*rimF;')};
+// contorno azulado de luna: los zombies se recortan mejor en la oscuridad (casi gratis)
+const ZRIM=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\nfloat rimF=1.-abs(dot(normal,normalize(vViewPosition)));totalEmissiveRadiance+=vec3(.08,.13,.2)*rimF*rimF*rimF*rimF;')};
 // cajas invisibles para los impactos (rayos baratos, como hará el modelo .glb)
 const HITM=new THREE.MeshBasicMaterial(),HITG={body:new THREE.BoxGeometry(1,.78,.34),head:new THREE.SphereGeometry(.21,8,6),leg:new THREE.BoxGeometry(.21,.86,.24),arm:new THREE.BoxGeometry(.18,.86,.18),unit:new THREE.BoxGeometry(1,1,1)};
 function makeZombie(type){const gk=ZKEY[type];if(gk&&ZT[gk])return makeZombieGLB(type,gk);
@@ -489,15 +498,15 @@ async function loadZModel(key,url,height){
     if(pos.length<9)continue;const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));if(nor.length)lg.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));
     if(uv.length)lg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));if(col.length)lg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));lg.computeBoundingSphere();limbGeo[L]=lg}
   sm.computeBoundingBox();const bb=sm.boundingBox,h=bb.max.y-bb.min.y;sm.boundingBox=null;sm.boundingSphere=null;
-  const clips=Object.fromEntries(gl.animations.map(a=>[a.name,a]));
+  sm.material.onBeforeCompile=ZRIM;const clips=Object.fromEntries(gl.animations.map(a=>[a.name,a]));
   // precarga del material (sin tirón cuando aparece el primero)
   const w=SkeletonUtils.clone(root);w.visible=false;w.position.y=-60;scene.add(w);
   for(const L in limbGeo){const m=new THREE.Mesh(limbGeo[L],sm.material);m.visible=false;m.position.y=-60;scene.add(m);break}
-  ZT[key]={root,clips,k:height/h,foot:bb.min.y,h,hit,limbGeo};warm();return ZT[key]}
+  ZT[key]={root,clips,k:height/h,foot:bb.min.y,h,hit,limbGeo};warm();pev('carga modelo');return ZT[key]}
 function makeZombieGLB(type,key){const M=ZT[key],T=TYPES[type],g=new THREE.Group(),b=new THREE.Group();g.add(b);g.scale.setScalar(T.s);
   const inst=SkeletonUtils.clone(M.root);inst.scale.setScalar(M.k);inst.position.y=-M.foot*M.k;b.add(inst);
   let sm=null;inst.traverse(o=>{if(o.isSkinnedMesh)sm=o});
-  const mat=sm.material.clone(),tn=rnd(.6,.82);mat.color.setRGB(tn,tn*rnd(.94,1.04),tn*rnd(.9,1));mat.roughness=.95;mat.metalness=0;sm.material=mat;
+  const mat=sm.material.clone(),tn=rnd(.5,.7);mat.color.setRGB(tn,tn*rnd(.94,1.04),tn*rnd(.9,1));mat.roughness=.95;mat.metalness=0;mat.onBeforeCompile=ZRIM;sm.material=mat;
   sm.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,M.foot+M.h*.5,.1),M.h*1.2);
   const bones={};inst.traverse(o=>{if(o.isBone)bones[o.name]=o});
   const partB={};for(const n in bones){const pt=partOf(n);(partB[pt]=partB[pt]||[]).push(bones[n])}
@@ -522,7 +531,7 @@ function playerPos(){camera.getWorldPosition(_p);return _p}
 function pickType(){const r=Math.random(),rp=wave>=2?Math.min(.35,.1*(wave-1)):0,tp=wave>=3?Math.min(.25,.07*(wave-2)):0;return r<rp?'runner':r<rp+tp?'tank':'normal'}
 function spawnPoint(p,a,b){for(let i=0;i<60;i++){const[x,z]=ring(a,b),X=p.x+x,Z=p.z+z;if((mr||Math.hypot(X,Z)<=29)&&!inBlock(X,Z))return[X,Z]}
   for(let i=0;i<80;i++){const[X,Z]=ring(0,29);if(Math.hypot(X-p.x,Z-p.z)>=10&&!inBlock(X,Z))return[X,Z]}const[X,Z]=ring(0,29);return[X,Z]}
-function spawn(type,menu=false){const p=playerPos(),[x,z]=menu?spawnPoint(p,7,14):mr?spawnPoint(p,type==='boss'?4.5:3.2,type==='boss'?6.5:5.5):spawnPoint(p,type==='boss'?20:16,24),zz=makeZombie(type);zz.g.position.set(x,0,z);
+function spawn(type,menu=false){const p=playerPos(),[x,z]=menu?spawnPoint(p,7,14):mr?spawnPoint(p,type==='boss'?4.5:3.2,type==='boss'?6.5:5.5):spawnPoint(p,type==='boss'?20:16,24),zz=makeZombie(type);zz.g.position.set(x,0,z);if(!menu)pev(zz.glb?'aparece zombie (modelo)':'aparece '+type);
   if(!menu){zz.rise=mr?1.8:1.2;zz.riseMax=zz.rise;zz.g.position.y=-1.9*zz.T.s;if(mr)portal(x,z);else{_hp.set(x,.1,z);noise(.5,200,.25,_hp)}}
   const base=2+Math.floor(wave/3),sp=Math.min(2.3,.55+wave*.12)*rnd(.85,1.2);
   const hp=type==='runner'?1:type==='tank'?base*3:type==='boss'?25+wave*3:base;
@@ -538,7 +547,7 @@ let dmgLvl=0,magLvl=0,weapon='pistol',hasShotgun=false,sAmmo=6,battery=100,torch
 const MAG=()=>12+magLvl*4,DMG=()=>1+dmgLvl,SMAG=()=>6+magLvl*2;
 const curMag=()=>weapon==='pistol'?MAG():SMAG(),curAmmo=()=>weapon==='pistol'?ammo:sAmmo;
 function setAmmo(v){if(weapon==='pistol')ammo=v;else sAmmo=v}
-function setWeapon(w){if(w==='shotgun'&&!hasShotgun)return;if(reloading>0)return;weapon=w;pistolG.visible=w==='pistol';shotG.visible=w==='shotgun';muzzle.position.z=w==='pistol'?-.19:-.62;tone(300,260,.06,.08,'square');drawHud()}
+function setWeapon(w){pev('cambio de arma');if(w==='shotgun'&&!hasShotgun)return;if(reloading>0)return;weapon=w;pistolG.visible=w==='pistol';shotG.visible=w==='shotgun';muzzle.position.z=w==='pistol'?-.19:-.62;tone(300,260,.06,.08,'square');drawHud()}
 
 function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,256);ctx.fillStyle='rgba(6,16,11,.86)';ctx.beginPath();ctx.roundRect(4,4,504,248,28);ctx.fill();
   ctx.fillStyle='#3a1414';ctx.fillRect(24,26,250,28);ctx.fillStyle=hp<35?'#ff1a1a':'#ff3b3b';ctx.fillRect(24,26,250*Math.max(0,hp)/100,28);
@@ -556,7 +565,7 @@ function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,256);ctx.fillStyle='rgba
   hud.tex.needsUpdate=true}
 
 function reset(){clearZ();clearShop();clearLoot();pools.forEach(P=>P.life=0);hp=100;score=0;cash=0;wave=0;dmgLvl=magLvl=0;hasShotgun=false;battery=100;torchOn=true;physReload=false;reloading=0;weapon='pistol';setWeapon('pistol');ammo=MAG();sAmmo=SMAG();paused=false;dolly.position.set(0,0,0);if(mode==='vr')dolly.rotation.set(0,0,0);nextWave()}
-function nextWave(){wave++;clearShop();state='play';if(wave===10&&!mr&&!mrUnlocked()){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR();setTimeout(()=>say('¡Desbloqueado!',['Subnivel: Invasión en casa','Realidad mixta en el menú'],3.5),3000)}const boss=wave%5===0;toSpawn=mr?(boss?1+Math.ceil(wave/2):3+wave):boss?2+wave:4+wave*2;spawnT=1.5;
+function nextWave(){wave++;pev('empieza oleada');clearShop();state='play';if(wave===10&&!mr&&!mrUnlocked()){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR();setTimeout(()=>say('¡Desbloqueado!',['Subnivel: Invasión en casa','Realidad mixta en el menú'],3.5),3000)}const boss=wave%5===0;toSpawn=mr?(boss?1+Math.ceil(wave/2):3+wave):boss?2+wave:4+wave*2;spawnT=1.5;
   if(boss){spawn('boss');say('¡JEFE!',[`Oleada ${wave}`,'Dispárale a la cabeza: hace triple daño'],3.5);play('zombie_growl3',1,null,.55)||tone(70,35,2,.25,'sawtooth')}
   else say(`Oleada ${wave}`,[wave===1?'Dispara a la cabeza':wave===2?'Ojo: llegan los corredores':wave===3?'Ojo: llegan los tanques':'¡Vienen más!']);
   setAmb();drawHud()}
@@ -575,7 +584,7 @@ const _hp=new THREE.Vector3();
 function hitZ(z,head,pt,mul=1,limb=null,melee=false){if(z.dead)return;blood(pt,head?22:10);play(melee?'bat_hit':'hit_body',melee?.9:.6,pt,rnd(.9,1.1))||noise(.12,melee?400:900,melee?.4:.25);
   const d=head?(z.T.headKill&&!melee?999:DMG()*3*mul):DMG()*mul;z.hp-=d;
   if(limb&&z.hp>0)dismember(z,limb);z.mats.forEach(m=>m.emissive.setHex(0x661111));z.flash=.1;if(z.bar)drawBar(z);
-  if(z.hp<=0){z.dead=true;z.dt=0;if(z.glb)zAnim(z,'Death',true,.12);dropLoot(z);bloodPool(z.g.position.x,z.g.position.z,rnd(1.1,1.7)*z.T.s);if(head&&z.T.headKill&&!melee)hideBone(z,'head');if(z.bar)z.bar.m.visible=false;const pts=z.T.pts+(head?50:0);score+=pts;cash+=pts;
+  if(z.hp<=0){z.dead=true;z.dt=0;pev('muere zombie');if(z.glb)zAnim(z,'Death',true,.12);dropLoot(z);bloodPool(z.g.position.x,z.g.position.z,rnd(1.1,1.7)*z.T.s);if(head&&z.T.headKill&&!melee)hideBone(z,'head');if(z.bar)z.bar.m.visible=false;const pts=z.T.pts+(head?50:0);score+=pts;cash+=pts;
     (z.headC||z.head).getWorldPosition(_hp);play('thud',.8,z.g.position.clone(),z.type==='boss'?.6:rnd(.9,1.1))||tone(z.T.pitch*1.3,z.T.pitch*.5,.6,.12,'sawtooth',_hp.clone());if(z.type==='boss')say('¡Jefe derrotado!',['+1000 puntos'],2.5);rebuild();drawHud()}
   else if(z.type==='normal'||z.type==='runner'||melee){const p=playerPos(),k=new THREE.Vector3(z.g.position.x-p.x,0,z.g.position.z-p.z).normalize();z.g.position.addScaledVector(k,melee?(z.type==='boss'?.15:.8):.35)}}
 // ---------- portales (realidad mixta) ----------
@@ -584,7 +593,7 @@ const portals=[];function portal(x,z){const s=new THREE.Sprite(new THREE.SpriteM
   r.rotation.x=-Math.PI/2;r.position.set(x,.02,z);scene.add(r);portals.push({s,r,life:2.6});_hp.set(x,1,z);tone(220,90,1.2,.18,'sine',_hp.clone())}
 // ---------- desmembrar ----------
 const gore=[];
-function dismember(z,limb){const isLeg=limb[0]==='l',grp=z[limb];if(z.cut[limb])return;
+function dismember(z,limb){pev('desmembrar');const isLeg=limb[0]==='l',grp=z[limb];if(z.cut[limb])return;
   if(isLeg&&(z.type==='tank'||z.type==='boss'))return;if(Math.random()>(isLeg?.45:.4))return;
   let c=null;if(z.glb){const lg=ZT[z.glb].limbGeo[limb];if(lg)c=new THREE.Mesh(lg,z.mats[0])}else{c=bakeParts(z.LP[limb],z.mats[0]);c.userData.own=true}
   if(c){grp.getWorldPosition(c.position);grp.getWorldQuaternion(c.quaternion);if(z.glb)grp.getWorldScale(c.scale);else c.scale.setScalar(z.T.s);scene.add(c);
@@ -618,7 +627,7 @@ function drawItem(pn){const{ctx,tex}=pn,it=pn.it,c=it.c(),ok=it.id==='go'||(cash
   ctx.textAlign='center';ctx.fillStyle=ok?'#e8f3e6':'#7a8a78';ctx.font='800 50px Rubik, sans-serif';ctx.fillText(it.t,256,92);
   ctx.font='500 32px Rubik, sans-serif';ctx.fillText(it.d(),256,148);
   ctx.font='800 40px Rubik, sans-serif';ctx.fillStyle=it.id==='go'?'#9dff3a':ok?'#ffd34d':'#a04040';ctx.fillText(it.id==='go'?'▶':it.id==='shot'&&hasShotgun?'✓':`$ ${c}`,256,214);tex.needsUpdate=true}
-function openShop(){clearShop();const p=playerPos().clone();camera.getWorldDirection(_f);_f.y=0;_f.normalize();const yaw=Math.atan2(_f.x,_f.z);
+function openShop(){pev('abre la tienda');clearShop();const p=playerPos().clone();camera.getWorldDirection(_f);_f.y=0;_f.normalize();const yaw=Math.atan2(_f.x,_f.z);
   ITEMS.forEach((it,i)=>{const pn=panel(512,256,.46,.23);pn.it=it;const a=yaw-((i%3)-1)*.32,y=p.y-(i<3?.12:.4);
     pn.m.position.set(p.x+Math.sin(a)*1.6,y,p.z+Math.cos(a)*1.6);pn.m.lookAt(p.x,y,p.z);pn.m.material.depthTest=true;pn.m.renderOrder=0;pn.m.userData.pn=pn;shop.add(pn.m);shopItems.push(pn);drawItem(pn)})}
 function clearShop(){for(const pn of shopItems){shop.remove(pn.m);pn.tex.dispose();pn.m.geometry.dispose();pn.m.material.dispose()}shopItems=[];hover=null}
@@ -672,7 +681,7 @@ function vrInput(dt){turnCD-=dt;for(const c of ctrls){const gp=c.userData.gp;if(
     const aNow=!!gp.buttons[4]?.pressed;if(aNow&&!aWas)reload();aWas=aNow;
     const bNow=!!gp.buttons[5]?.pressed;if(bNow&&!bWas)setWeapon(weapon==='pistol'?'shotgun':'pistol');bWas=bNow}
   if(c.userData.hand==='left'){const xNow=!!gp.buttons[4]?.pressed;if(xNow&&!xWas)toggleTorch();xWas=xNow;const yNow=!!gp.buttons[5]?.pressed;if(yNow&&!yWas)setPerf(!perfOn);yWas=yNow}}}
-function toggleTorch(){if(battery<=0&&!torchOn)return;torchOn=!torchOn;tone(1200,900,.03,.06,'square');drawHud()}
+function toggleTorch(){pev('linterna');if(battery<=0&&!torchOn)return;torchOn=!torchOn;tone(1200,900,.03,.06,'square');drawHud()}
 
 // ---------- controles PC ----------
 const keys={};let yaw=0,pitch=0;
@@ -696,7 +705,7 @@ function setMR(on){mr=on;scene.background=on?null:new THREE.Color(FOG);scene.fog
 async function startXR(kind){audio();try{
   const s=await navigator.xr.requestSession(kind,kind==='immersive-ar'?{requiredFeatures:['local-floor']}:{optionalFeatures:['local-floor','bounded-floor']});
   setMR(kind==='immersive-ar');await renderer.xr.setSession(s);try{if(s.supportedFrameRates&&[...s.supportedFrameRates].includes(90))s.updateTargetFrameRate(90).catch(()=>{})}catch(e){}mode='vr';paused=false;ui.hidden=true;cross.hidden=hud.cv.hidden=true;camera.rotation.set(0,0,0);reset();
-  s.addEventListener('visibilitychange',()=>{
+  s.addEventListener('visibilitychange',()=>{pev('visor: '+s.visibilityState);
     if(s.visibilityState!=='visible'){if(state==='play'||state==='shop'){paused=true;say('Pausa',['Ponte el visor para seguir'],Infinity)}}
     else if(paused){paused=false;msg.m.visible=false;if(state==='play')say('¡Sigue!',[],1.2)}});
   if(mr)say('Invasión en casa',['Se abren portales en tu cuarto','Mira a tu alrededor'],3.5);
@@ -714,7 +723,9 @@ else vrBtn.textContent='VR no disponible aquí';
 
 // ---------- modo medición (FPS y carga en vivo) ----------
 let perfOn=false;try{perfOn=localStorage.getItem('zombiPerf')==='1'}catch(e){}
-const perf={last:0,acc:0,n:0,worst:0,cpuAcc:0,fps:0,worstMs:0,cpu:0,calls:0,tris:0,b:new Map()};
+const perf={last:0,acc:0,n:0,worst:0,cpuAcc:0,fps:0,worstMs:0,cpu:0,calls:0,tris:0,b:new Map(),evs:[],hit:[],pP:-1,pT:-1,pG:-1}
+// apunta lo que pasa en cada segundo; si ese segundo baja de 60 FPS, queda en la lista de tirones
+function pev(t){if(perfOn&&perf.evs.length<10&&!perf.evs.includes(t))perf.evs.push(t)};
 const perfP=panel(512,170,.2,.066);perfP.m.position.set(0,.125,.06);perfP.m.rotation.x=-1.0;perfP.m.visible=false;
 const perfEl=$('perfhud'),perfBtn=$('perfBtn');
 function showPerfBtn(){perfBtn.textContent=perfOn?'📊 Modo medición: encendido':'📊 Modo medición: apagado';perfBtn.setAttribute('aria-pressed',perfOn)}
@@ -730,17 +741,25 @@ function perfBucket(){if(state!=='play'&&state!=='shop')return;const k=`${mr?'Re
   const o=perf.b.get(k)||{s:0,fps:0,minFps:999,calls:0,z:0};o.s++;o.fps+=perf.fps;o.minFps=Math.min(o.minFps,perf.fps);o.calls=Math.max(o.calls,perf.calls);o.z=Math.max(o.z,alive());perf.b.set(k,o)}
 function perfFrame(now,cpuMs){if(!perfOn){perf.last=now;return}const dt=now-perf.last;perf.last=now;if(dt>0&&dt<1000){perf.acc+=dt;perf.n++;perf.worst=Math.max(perf.worst,dt);perf.cpuAcc+=cpuMs}
   perf.calls=renderer.info.render.calls;perf.tris=renderer.info.render.triangles;
-  if(perf.acc>=1000){perf.fps=perf.n*1000/perf.acc;perf.worstMs=perf.worst;perf.cpu=perf.cpuAcc/perf.n;perf.acc=perf.n=perf.worst=perf.cpuAcc=0;perfDraw();perfBucket()}}
+  if(perf.acc>=1000){perf.fps=perf.n*1000/perf.acc;perf.worstMs=perf.worst;perf.cpu=perf.cpuAcc/perf.n;perf.acc=perf.n=perf.worst=perf.cpuAcc=0;perfDraw();perfBucket();perfHitch()}}
+function perfHitch(){const inf=renderer.info,P=inf.programs?inf.programs.length:0,T=inf.memory.textures,G=inf.memory.geometries;
+  if(perf.pP>=0&&(state==='play'||state==='shop')&&perf.fps<Math.min(60,targetHz()*.67)){const x=[...perf.evs];if(P>perf.pP)x.push(`+${P-perf.pP} shader nuevo`);if(T>perf.pT)x.push(`+${T-perf.pT} textura`);if(G-perf.pG>4)x.push(`+${G-perf.pG} geometrías`);
+    perf.hit.push({m:mr?'RM':mapName==='pueblo'?'Pueblo':'Cementerio',w:wave,fps:perf.fps,worst:perf.worstMs,z:alive(),x:x.length?x:['nada registrado (¿visor o memoria?)']});if(perf.hit.length>14)perf.hit.shift()}
+  perf.pP=P;perf.pT=T;perf.pG=G;perf.evs.length=0}
 function showPerfSum(){const el=$('perfsum');if(!perf.b.size){el.hidden=true;return}
   const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let h='<b>Resultados de la medición</b> (saca una foto de esta tabla)<table><tr><th>Mapa</th><th>Oleada</th><th>Linterna</th><th>FPS medio</th><th>FPS mín</th><th>Llamadas máx</th><th>Zombies máx</th><th>Seg</th></tr>';
   for(const[k,o]of perf.b){const[m,w,l]=k.split('|');h+=`<tr><td>${esc(m)}</td><td>${esc(w)}</td><td>${esc(l)}</td><td class="n">${(o.fps/o.s).toFixed(0)}</td><td class="n">${o.minFps.toFixed(0)}</td><td class="n">${o.calls}</td><td class="n">${o.z}</td><td class="n">${o.s}</td></tr>`}
-  el.innerHTML=h+'</table>';el.hidden=false}
+  h+='</table><b>Tirones</b> (segundos por debajo de 60 FPS)';
+  if(!perf.hit.length)h+=': ninguno 👍';else{h+='<ol class="tir">';for(const o of perf.hit)h+=`<li>${esc(o.m)} oleada ${o.w} · <b>${o.fps.toFixed(0)} FPS</b> · peor cuadro ${o.worst.toFixed(0)} ms · ${o.z} zombies → ${esc(o.x.join(', '))}</li>`;h+='</ol>'}
+  el.innerHTML=h;el.hidden=false}
 // ---------- bucle ----------
 setMap(mapName);for(let i=0;i<5;i++)spawn('normal',true);
 // precarga: compila todos los materiales antes de jugar (quita el tirón del primer segundo)
 const warmM=new THREE.MeshStandardMaterial({map:TX.zgrime,normalMap:NM.zgrime,vertexColors:true,roughness:.88});warmM.onBeforeCompile=ZGLOW;
 const warmO=bakeParts([[sph(.05,6,4),0,-60,0,0,0,0,0xffffff]],warmM);warmO.visible=false;scene.add(warmO);
+// zombie procedural oculto: mantiene vivo su shader aunque ya no queden zombies procedurales en pantalla
+{const g=bakeGeo([[sph(.05,6,4),0,0,0,0,0,0,0xffffff]],0,0,0,0),bn=new THREE.Bone(),m=new THREE.SkinnedMesh(g,warmM);m.add(bn);m.bind(new THREE.Skeleton([bn]));m.visible=false;m.position.y=-60;scene.add(m)}
 function warm(){try{renderer.compile(scene,camera)}catch(e){}}
 warm();setTimeout(warm,4000);setTimeout(warm,12000);
 const clock=new THREE.Clock();
@@ -769,7 +788,8 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
   if(run&&state==='shop'){const src=mode==='vr'?rightCtrl:camera;if(src){const pn=pickShop(src);if(pn!==hover){const old=hover;hover=pn;if(old)drawItem(old);if(pn)drawItem(pn)}}}
   if(state==='over')overT+=dt;
   // luz: noche más oscura en juego, linterna con parpadeo cuando le queda poca batería
-  {const play=state==='play'||state==='shop';hemi.intensity+=((mr?1.3:play?.38:1.1)-hemi.intensity)*Math.min(1,dt*1.5);moon.intensity+=((play?.4:1.1)-moon.intensity)*Math.min(1,dt*1.5);
+  {const play=state==='play'||state==='shop';hemiB+=((mr?1.3:play?.38:1.1)-hemiB)*Math.min(1,dt*1.5);moonB+=((play?.4:1.1)-moonB)*Math.min(1,dt*1.5);
+   const fl0=lightning(dt,play);hemi.intensity=hemiB+fl0*2.2;moon.intensity=moonB+fl0*3.5;
    const on=play&&!mr&&torchOn&&battery>0&&gun.visible,fl=battery<15?(Math.random()<.15?.2:1):1;torch.intensity=on?30*fl:0;beam.visible=on;beam.material.opacity=.07*fl*Math.min(1,battery/30+.3);lens.material.color.setHex(on?0xfff6dd:0x333333)}
   // botín y restos
   if(run){const p=playerPos();for(let i=loot.length-1;i>=0;i--){const l=loot[i];l.life-=dt;l.m.rotation.y+=dt*2;l.m.position.y=.35+Math.sin(t*3+i)*.08;l.m.visible=l.life>5||Math.sin(t*20)>0;
@@ -802,7 +822,7 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
       if(d>0&&d<m){const k=(m-d)/2/d;a.x+=dx*k;a.z+=dz*k;b.x-=dx*k;b.z-=dz*k}}}
   // efectos
   updDrops(dt);updPools(dt);updBlobs();if(run)updDust(dt,t);
-  if(flashT>0){flashT-=dt;if(flashT<=0){muzzle.visible=false;tracer.visible=false}}
+  if(flashT>0){flashT-=dt;if(flashT<=0){muzzle.visible=false;tracer.visible=false}}muzzleL.intensity=flashT>0?(weapon==='shotgun'?14:9)*(flashT/.05):0;
   gun.rotation.x*=Math.pow(.001,dt);
   hurtT=Math.max(0,hurtT-dt);hurtM.opacity=hurtT*.6;
   if(msgT!==Infinity&&msgT>0){msgT-=dt;if(msgT<=0)msg.m.visible=false}
@@ -816,7 +836,7 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
 
 // ganchos de prueba (consola)
 window.__zombi={get state(){return state},get wave(){return wave},get cash(){return cash},get hp(){return hp},get types(){return zs.filter(z=>!z.dead).map(z=>z.type)},
-  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get perf(){return {on:perfOn,fps:perf.fps,calls:perf.calls,b:[...perf.b.entries()]}},setPerf:v=>setPerf(v),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles,progs:renderer.info.programs.length}},spawnN(t='normal'){spawn(t)},zhead(i=0){const z=zs.filter(z=>!z.dead)[i];const v=new THREE.Vector3();(z.headC||z.head).getWorldPosition(v);return [z.glb||'proc',v.toArray().map(x=>+x.toFixed(2)),z.g.position.toArray().map(x=>+x.toFixed(2))]},showHits(v){HITM.wireframe=true;HITM.color.set(0x00ffff);for(const z of zs)for(const h of z.hitsArr)h.visible=v},aimShoot(i,k){const z=zs.filter(z=>!z.dead)[i];if(!z)return 'none';const h=z.hitsArr.find(h=>h.userData.part===k&&!h.userData.off)||z.hitsArr.find(h=>!h.userData.off);if(!h)return 'nohit';h.getWorldPosition(_hp);const c=playerPos().clone(),d=_hp.clone().sub(c);yaw=Math.atan2(-d.x,-d.z);pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld(true);const hp0=z.hp;shoot(camera,null);return {hp0,hp:z.hp,dead:z.dead,cut:{...z.cut},crawl:!!z.crawl,parts:zParts.length}},zinfo(){return zs.map(z=>({t:z.type,glb:!!z.glb,dead:z.dead,cut:Object.keys(z.cut),anim:z.cur,crawl:!!z.crawl}))},get zt(){return Object.fromEntries(Object.entries(ZT).map(([k,v])=>[k,{k:+v.k.toFixed(3),h:+v.h.toFixed(3),hit:v.hit.map(r=>r.name+':'+r.part),limbs:Object.keys(v.limbGeo),clips:Object.keys(v.clips)}]))},breakdown(){const c={};scene.traverseVisible(o=>{if(!(o.isMesh||o.isPoints||o.isLine||o.isSprite))return;let k=o.userData.z?'zombie':'otro';if(k==='otro'){let q=o;while(q&&q.parent!==scene)q=q.parent;k=q===o?(o.isInstancedMesh?'inst':o.material?.type||'?'):(q.name||q.type+'#'+scene.children.indexOf(q)+'('+q.children.length+')')+(o.isInstancedMesh?'/inst':'')}c[k]=(c[k]||0)+1});return c},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
+  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get perf(){return {on:perfOn,fps:perf.fps,calls:perf.calls,b:[...perf.b.entries()]}},setPerf:v=>setPerf(v),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles,progs:renderer.info.programs.length}},spawnN(t='normal'){spawn(t)},bolt(){boltT=0},get hits(){return perf.hit},zhead(i=0){const z=zs.filter(z=>!z.dead)[i];const v=new THREE.Vector3();(z.headC||z.head).getWorldPosition(v);return [z.glb||'proc',v.toArray().map(x=>+x.toFixed(2)),z.g.position.toArray().map(x=>+x.toFixed(2))]},showHits(v){HITM.wireframe=true;HITM.color.set(0x00ffff);for(const z of zs)for(const h of z.hitsArr)h.visible=v},aimShoot(i,k){const z=zs.filter(z=>!z.dead)[i];if(!z)return 'none';const h=z.hitsArr.find(h=>h.userData.part===k&&!h.userData.off)||z.hitsArr.find(h=>!h.userData.off);if(!h)return 'nohit';h.getWorldPosition(_hp);const c=playerPos().clone(),d=_hp.clone().sub(c);yaw=Math.atan2(-d.x,-d.z);pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld(true);const hp0=z.hp;shoot(camera,null);return {hp0,hp:z.hp,dead:z.dead,cut:{...z.cut},crawl:!!z.crawl,parts:zParts.length}},zinfo(){return zs.map(z=>({t:z.type,glb:!!z.glb,dead:z.dead,cut:Object.keys(z.cut),anim:z.cur,crawl:!!z.crawl}))},get zt(){return Object.fromEntries(Object.entries(ZT).map(([k,v])=>[k,{k:+v.k.toFixed(3),h:+v.h.toFixed(3),hit:v.hit.map(r=>r.name+':'+r.part),limbs:Object.keys(v.limbGeo),clips:Object.keys(v.clips)}]))},breakdown(){const c={};scene.traverseVisible(o=>{if(!(o.isMesh||o.isPoints||o.isLine||o.isSprite))return;let k=o.userData.z?'zombie':'otro';if(k==='otro'){let q=o;while(q&&q.parent!==scene)q=q.parent;k=q===o?(o.isInstancedMesh?'inst':o.material?.type||'?'):(q.name||q.type+'#'+scene.children.indexOf(q)+'('+q.children.length+')')+(o.isInstancedMesh?'/inst':'')}c[k]=(c[k]||0)+1});return c},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
 }
 </script>
 </body>

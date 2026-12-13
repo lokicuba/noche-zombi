@@ -175,7 +175,7 @@ const texLoader=new THREE.TextureLoader(),PBR={};
 function loadPBR(n){return PBR[n]||(PBR[n]=Promise.all(['c','n','orm'].map(k=>texLoader.loadAsync(`assets/textures/${n}_${k}.webp`))).then(([c,nm,orm])=>{
   c.colorSpace=THREE.SRGBColorSpace;for(const t of[c,nm,orm]){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4}return{c,n:nm,orm}}))}
 function applyPBR(m,n,rx=1,ry=1,rough=1){loadPBR(n).then(T=>{const r=t=>{if(rx===1&&ry===1)return t;const q=t.clone();q.repeat.set(rx,ry);q.needsUpdate=true;return q};
-  m.map=r(T.c);m.normalMap=r(T.n);const o=r(T.orm);m.roughnessMap=o;m.aoMap=o;m.roughness=rough;m.needsUpdate=true}).catch(()=>{})}
+  m.map=r(T.c);m.normalMap=r(T.n);const o=r(T.orm);m.roughnessMap=o;m.aoMap=o;m.roughness=rough;m.needsUpdate=true;freeTexSoon()}).catch(()=>{})}
 woodM.color.setHex(0x9a8a78);ground.material.color.setHex(0x4e5a44);applyPBR(ground.material,'ground',28,28);
 let fabricN=null;texLoader.load('assets/textures/fabric_n.webp',t=>{t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,3);fabricN=t},undefined,()=>{});applyPBR(stoneM,'stone');applyPBR(darkStoneM,'stone');applyPBR(woodM,'wood');applyPBR(barkM,'bark',2,3);
 const dirtM=new THREE.MeshStandardMaterial({color:0x2e2519,roughness:1});
@@ -363,6 +363,43 @@ const dust=new THREE.Points(dustG,new THREE.PointsMaterial({color:0xcfd8c8,size:
 function updDust(dt,t){const p=playerPos();dust.visible=!mr;for(let i=0;i<NDUST;i++){let x=dustPos[i*3]+Math.sin(t*.3+i)*dt*.08,y=dustPos[i*3+1]-dt*.03,z=dustPos[i*3+2]+Math.cos(t*.25+i*1.7)*dt*.08;
   if(x-p.x>6)x-=12;else if(x-p.x<-6)x+=12;if(z-p.z>6)z-=12;else if(z-p.z<-6)z+=12;if(y<.1)y=3.2;dustPos[i*3]=x;dustPos[i*3+1]=y;dustPos[i*3+2]=z}dustG.attributes.position.needsUpdate=true}
 
+// tierra y polvo cuando un zombie sale del suelo (3 mallas instanciadas: terrones, polvo, hoyo)
+const NDIRT=90,dirtIM=new THREE.InstancedMesh(new THREE.BoxGeometry(.07,.05,.07),new THREE.MeshStandardMaterial({color:0x3e3020,roughness:1}),NDIRT);dirtIM.frustumCulled=false;dirtIM.visible=false;scene.add(dirtIM);
+const dirt=Array.from({length:NDIRT},()=>({p:new THREE.Vector3(),v:new THREE.Vector3(),r:0,s:1,life:0}));let dirtI=0;
+const NPUFF=28,puffIM=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:TX.soft,color:0x6e604c,transparent:true,opacity:.45,depthWrite:false}),NPUFF);puffIM.frustumCulled=false;puffIM.visible=false;scene.add(puffIM);
+const puffs=Array.from({length:NPUFF},()=>({p:new THREE.Vector3(),life:0,s:1}));let puffI=0;
+const NHOLE=16,holeIM=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),new THREE.MeshStandardMaterial({color:0x1c140c,roughness:1,alphaMap:poolTex,transparent:true,depthWrite:false}),NHOLE);holeIM.frustumCulled=false;holeIM.visible=false;scene.add(holeIM);
+const holes=Array.from({length:NHOLE},()=>({x:0,z:0,s:1,life:0}));let holeI=0;const _qf=new THREE.Quaternion(),_sv=new THREE.Vector3(),_eu=new THREE.Euler();
+function riseHole(x,z,s){const H=holes[holeI++%NHOLE];H.x=x;H.z=z;H.s=s;H.life=14}
+function dirtBurst(x,z,s,n){for(let i=0;i<n;i++){const d=dirt[dirtI++%NDIRT],a=Math.random()*6.28,r=rnd(.1,.4)*s;d.p.set(x+Math.cos(a)*r,.05,z+Math.sin(a)*r);d.v.set(Math.cos(a)*rnd(.3,1.2),rnd(1.5,3.4),Math.sin(a)*rnd(.3,1.2));d.r=rnd(0,6);d.s=rnd(.6,1.5)*s;d.life=1.6}
+  if(n>=2){const P=puffs[puffI++%NPUFF];P.p.set(x+rnd(-.25,.25)*s,rnd(.15,.45),z+rnd(-.25,.25)*s);P.life=1.4;P.s=rnd(.5,.9)*s}}
+function updDirt(dt){let k=0,any=false;for(let i=0;i<NDIRT;i++){const d=dirt[i];if(d.life<=0)continue;d.life-=dt;if(d.p.y>.03){d.v.y-=9.8*dt;d.p.addScaledVector(d.v,dt);d.r+=dt*8}else{d.p.y=.03;d.v.set(0,0,0)}
+    const sc=d.s*Math.min(1,d.life/.4);_qf.setFromEuler(_eu.set(d.r,d.r*.7,0));_sv.set(sc,sc,sc);_dm.compose(d.p,_qf,_sv);dirtIM.setMatrixAt(k++,_dm)}
+  dirtIM.count=k;dirtIM.visible=k>0;if(k)dirtIM.instanceMatrix.needsUpdate=true;
+  k=0;camera.getWorldQuaternion(_qf);for(let i=0;i<NPUFF;i++){const P=puffs[i];if(P.life<=0)continue;P.life-=dt;P.p.y+=dt*.25;const sc=P.s*(1.6-P.life*.5)*Math.min(1,P.life/.5);_sv.set(sc,sc,sc);_dm.compose(P.p,_qf,_sv);puffIM.setMatrixAt(k++,_dm)}
+  puffIM.count=k;puffIM.visible=k>0;if(k)puffIM.instanceMatrix.needsUpdate=true;
+  k=0;for(let i=0;i<NHOLE;i++){const H=holes[i];if(H.life<=0)continue;H.life-=dt;const sc=H.s*1.1*Math.min(1,(14-H.life)*3)*Math.min(1,H.life/3);_dm.makeScale(sc,1,sc).setPosition(H.x,.014,H.z);holeIM.setMatrixAt(k++,_dm)}
+  holeIM.count=k;holeIM.visible=k>0&&!mr;if(k)holeIM.instanceMatrix.needsUpdate=true}
+// ojos rojos que brillan en los zombies nuevos (una sola malla instanciada para todos)
+const NEYE=64,eyeIM=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({map:TX.soft,color:0xff2a12,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}),NEYE);
+eyeIM.frustumCulled=false;eyeIM.visible=false;eyeIM.renderOrder=2;scene.add(eyeIM);const _ew=new THREE.Vector3();
+function updEyes(t){let k=0;camera.getWorldQuaternion(_qf);for(const z of zs){if(!z.glb||z.dead||!z.headB||k>NEYE-2)continue;const E=ZT[z.glb].eyes;if(!E)continue;
+    z.headB.updateWorldMatrix(true,false);const sc=(z.type==='boss'?.085:.065)*(1+Math.sin(t*3+z.id)*.08);_sv.set(sc,sc,sc);
+    for(const e of E){_ew.copy(e).applyMatrix4(z.headB.matrixWorld);_dm.compose(_ew,_qf,_sv);eyeIM.setMatrixAt(k++,_dm)}}
+  eyeIM.count=k;eyeIM.visible=k>0;if(k)eyeIM.instanceMatrix.needsUpdate=true}
+// arco rojo delante de los ojos que señala de dónde vino el golpe (sigue al atacante mientras se apaga)
+const arcG=new THREE.RingGeometry(.15,.185,28,1,Math.PI/2-.5,1),ARC=[];
+for(let i=0;i<4;i++){const m=new THREE.Mesh(arcG,new THREE.MeshBasicMaterial({color:0xff2424,transparent:true,opacity:0,depthTest:false,depthWrite:false,fog:false,side:THREE.DoubleSide}));m.position.z=-.45;m.renderOrder=1001;m.visible=false;camera.add(m);ARC.push({m,t:0,src:new THREE.Vector3()})}
+const _av=new THREE.Vector3();
+function hurtArc(src){let A=ARC.find(a=>a.t>0&&a.src.distanceToSquared(src)<1)||ARC.reduce((m,a)=>a.t<m.t?a:m,ARC[0]);A.src.copy(src);A.src.y=1.2;A.t=1.1;A.m.visible=true;aimArc(A)}
+function aimArc(A){camera.updateMatrixWorld();_av.copy(A.src);camera.worldToLocal(_av);A.m.rotation.z=-Math.atan2(_av.x,-_av.z)}
+function updArcs(dt){for(const A of ARC){if(A.t<=0)continue;A.t-=dt;if(A.t<=0){A.m.visible=false;continue}aimArc(A);A.m.material.opacity=Math.min(1,A.t/.45)*.85}}
+// las texturas dibujadas a mano que ya reemplazaron las PBR se sacan de la memoria de la tarjeta (se vuelven a subir solas si algo las usa)
+let freeTO=0,texFreed=0;function freeTexSoon(){clearTimeout(freeTO);freeTO=setTimeout(freeTex,1500)}
+function freeTex(){const used=new Set();scene.traverse(o=>{const ms=o.material?(Array.isArray(o.material)?o.material:[o.material]):[];for(const m of ms)for(const k in m){const v=m[k];if(v&&v.isTexture)used.add(v)}});
+  const before=renderer.info.memory.textures;for(const t of[...Object.values(TX),...Object.values(NM),...(typeof TX2!=='undefined'?Object.values(TX2):[]),...(typeof NM2!=='undefined'?Object.values(NM2):[])])if(!used.has(t))t.dispose();
+  texFreed+=before-renderer.info.memory.textures;pev('libera texturas')}
+
 // ---------- sonido 3D ----------
 let ac=null,master=null,windG=null,droneG=null,muted=false;
 function audio(){try{if(!ac){ac=new AudioContext();master=ac.createGain();master.gain.value=.9;master.connect(ac.destination);startAmb()}if(ac.state==='suspended')ac.resume()}catch(e){}}
@@ -438,7 +475,7 @@ const ZRIM=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivem
 // cajas invisibles para los impactos (rayos baratos, como hará el modelo .glb)
 const HITM=new THREE.MeshBasicMaterial(),HITG={body:new THREE.BoxGeometry(1,.78,.34),head:new THREE.SphereGeometry(.21,8,6),leg:new THREE.BoxGeometry(.21,.86,.24),arm:new THREE.BoxGeometry(.18,.86,.18),unit:new THREE.BoxGeometry(1,1,1)};
 function makeZombie(type){const gk=ZKEY[type];if(gk&&ZT[gk])return makeZombieGLB(type,gk);
-  const T=TYPES[type],g=new THREE.Group(),b=new THREE.Group();g.add(b);g.scale.setScalar(T.s);
+  const T=TYPES[type],g=new THREE.Group(),b=new THREE.Group();g.add(b);const sv=type==='boss'?rnd(.96,1.04):rnd(.88,1.12);g.scale.setScalar(T.s*sv);
   const skin=pick(T.skins),shirt=type==='boss'?0x3a2020:pick(cloths),pants=pick([0x2a2f3a,0x3a3328,0x2a2a2a,0x34402e]),eye=EYEC[type];
   const zm=new THREE.MeshStandardMaterial({map:TX.zgrime,normalMap:fabricN||NM.zgrime,vertexColors:true,roughness:.88});if(fabricN)zm.normalScale.set(.6,.6);zm.onBeforeCompile=ZGLOW;
   const legP=[[cap(.1,.36),0,-.22,0,0,0,0,pants],[cap(.085,.3),0,-.6,0,0,0,0,pants],[geo(.2,.1,.3),0,-.8,.05,0,0,0,0x1a1612],[sph(.1,8,6),0,-.79,.13,0,0,0,0x1a1612,[1,.55,1]]];
@@ -461,14 +498,14 @@ function makeZombie(type){const gk=ZKEY[type];if(gk&&ZT[gk])return makeZombieGLB
   const hb=(geo,par,x,y,z,ud,sx=1)=>{const m=new THREE.Mesh(geo,HITM);m.visible=false;m.position.set(x,y,z);m.scale.x=sx;Object.assign(m.userData,ud,{hitbox:true});par.add(m);return m};
   const hits={body:hb(HITG.body,bones.root,0,1.18,0,{},T.w),head:hb(HITG.head,head,0,.02,0,{head:true}),lL:hb(HITG.leg,lL,0,-.42,0,{limb:'lL'}),lR:hb(HITG.leg,lR,0,-.42,0,{limb:'lR'}),aL:hb(HITG.arm,aL,0,-.4,.01,{limb:'aL'}),aR:hb(HITG.arm,aR,0,-.4,.01,{limb:'aR'})};
   const hitsArr=Object.entries(hits).map(([k,m])=>{m.userData.part=k;return m});
-  const z={type,T,g,b,lL,lR,aL,aR,head,sm,hitsArr,LP,cut:{},mats:[zm],hp:1,max:1,speed:.6,ph:rnd(0,6),step:0,atk:.6,flash:0,dead:false,dt:0,bar:null};
+  const z={type,T,g,b,lL,lR,aL,aR,head,sm,hitsArr,LP,cut:{},mats:[zm],id:zId++,sv,rate:rnd(.88,1.12),vp:rnd(.88,1.12),hp:1,max:1,speed:.6,ph:rnd(0,6),step:0,atk:.6,flash:0,dead:false,dt:0,bar:null};
   g.traverse(o=>{if(o.isMesh)o.userData.z=z});
   if(type==='boss'){z.bar=panel(256,48,.5,.09);z.bar.m.position.set(0,2.1,0);z.bar.m.userData.nohit=true;b.add(z.bar.m)}
   scene.add(g);zs.push(z);return z}
 const hideBone=(z,k)=>{if(z.glb){for(const b of z.partB[k]||[])if(!z.hideB.includes(b))z.hideB.push(b)}else z[k].scale.setScalar(1e-4);for(const h of z.hitsArr)if(h.userData.part===k)h.userData.off=true};
 // ---------- zombies con modelo animado (.glb de Quaternius, CC0) ----------
 // si el modelo no carga, siguen los zombies procedurales
-const ZT={},ZKEY={normal:'basic'};
+const ZT={},ZKEY={normal:'basic',runner:'arm',tank:'chubby',boss:'chubby'};
 const PARTRX=[[/^(Head|Tongue\d*|Eyelid[LR]?|Jaw)$/,'head'],[/^(UpperArm|LowerArm|Hand|Thumb\d*|Index\d*|Middle\d*|Pinky\d*|Ring\d*)L$/,'aL'],[/^(UpperArm|LowerArm|Hand|Thumb\d*|Index\d*|Middle\d*|Pinky\d*|Ring\d*)R$/,'aR'],[/^(UpperLeg|LowerLeg|Foot|Toe\w*)L$/,'lL'],[/^(UpperLeg|LowerLeg|Foot|Toe\w*)R$/,'lR']];
 const partOf=n=>{for(const[r,p]of PARTRX)if(r.test(n))return p;return 'body'};
 const LIMBROOT={aL:'UpperArmL',aR:'UpperArmR',lL:'UpperLegL',lR:'UpperLegR'};
@@ -502,25 +539,35 @@ async function loadZModel(key,url,height){
   // precarga del material (sin tirón cuando aparece el primero)
   const w=SkeletonUtils.clone(root);w.visible=false;w.position.y=-60;scene.add(w);
   for(const L in limbGeo){const m=new THREE.Mesh(limbGeo[L],sm.material);m.visible=false;m.position.y=-60;scene.add(m);break}
-  ZT[key]={root,clips,k:height/h,foot:bb.min.y,h,hit,limbGeo};warm();pev('carga modelo');return ZT[key]}
-function makeZombieGLB(type,key){const M=ZT[key],T=TYPES[type],g=new THREE.Group(),b=new THREE.Group();g.add(b);g.scale.setScalar(T.s);
+  // ojos que brillan: posición de cada ojo en el espacio del hueso de la cabeza (párpados si los hay; si no, por la forma de la cabeza)
+  let eyes=null;const hj=idx.get('Head');
+  if(hj!==undefined){const BM=sm.bindMatrix,W=[],hb=new THREE.Box3();
+    for(let i=0;i<N;i++)if(anchorOf(dom[i])===hj){const q=new THREE.Vector3().fromBufferAttribute(P,i).applyMatrix4(BM);W.push(q);hb.expandByPoint(q)}
+    if(W.length>20){const c=hb.getCenter(new THREE.Vector3()),sz=hb.getSize(new THREE.Vector3()),E=[];
+      for(const nm of['EyelidL','EyelidR']){const j=idx.get(nm);if(j!==undefined)E.push(new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(sk.boneInverses[j]).invert()))}
+      if(E.length<2){E.length=0;for(const sx of[-1,1])E.push(new THREE.Vector3(c.x+sx*sz.x*.17,c.y+sz.y*.08,c.z))}
+      for(const e of E){let fz=-1e9;for(const q of W)if(Math.abs(q.x-e.x)<sz.x*.1&&Math.abs(q.y-e.y)<sz.y*.08&&q.z>fz)fz=q.z;e.z=(fz>-1e9?fz:hb.max.z)+sz.z*.03}
+      eyes=E.map(e=>e.applyMatrix4(sk.boneInverses[hj]))}}
+  ZT[key]={root,clips,k:height/h,foot:bb.min.y,h,hit,limbGeo,eyes,atk:clips.Idle_Attack?'Idle_Attack':clips.Punch?'Punch':'Run_Attack'};warm();pev('carga modelo');return ZT[key]}
+let zId=0;
+function makeZombieGLB(type,key){const M=ZT[key],T=TYPES[type],g=new THREE.Group(),b=new THREE.Group();g.add(b);const sv=type==='boss'?rnd(.96,1.04):rnd(.88,1.12);g.scale.setScalar(T.s*sv);
   const inst=SkeletonUtils.clone(M.root);inst.scale.setScalar(M.k);inst.position.y=-M.foot*M.k;b.add(inst);
   let sm=null;inst.traverse(o=>{if(o.isSkinnedMesh)sm=o});
-  const mat=sm.material.clone(),tn=rnd(.5,.7);mat.color.setRGB(tn,tn*rnd(.94,1.04),tn*rnd(.9,1));mat.roughness=.95;mat.metalness=0;mat.onBeforeCompile=ZRIM;sm.material=mat;
+  const mat=sm.material.clone(),tn=rnd(.5,.7);if(type==='boss')mat.color.setRGB(.95,.42,.36);else if(type==='tank')mat.color.setRGB(tn*.85,tn*.95,tn*.85);else mat.color.setRGB(tn,tn*rnd(.94,1.04),tn*rnd(.9,1));mat.roughness=.95;mat.metalness=0;mat.onBeforeCompile=ZRIM;sm.material=mat;
   sm.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,M.foot+M.h*.5,.1),M.h*1.2);
   const bones={};inst.traverse(o=>{if(o.isBone)bones[o.name]=o});
   const partB={};for(const n in bones){const pt=partOf(n);(partB[pt]=partB[pt]||[]).push(bones[n])}
   const hitsArr=[];for(const r of M.hit){const bn=bones[r.name];if(!bn)continue;const m=new THREE.Mesh(HITG.unit,HITM);m.visible=false;m.position.copy(r.c);m.scale.copy(r.s);
     Object.assign(m.userData,{hitbox:true,part:r.part});if(r.part==='head')m.userData.head=true;else if(r.part!=='body')m.userData.limb=r.part;bn.add(m);hitsArr.push(m)}
-  const z={type,T,g,b,glb:key,inst,sm,mixer:new THREE.AnimationMixer(inst),cur:null,act:null,hideB:[],partB,hitsArr,cut:{},mats:[mat],hp:1,max:1,speed:.6,ph:rnd(0,6),step:0,atk:.6,flash:0,dead:false,dt:0,bar:null,
+  const z={type,T,g,b,glb:key,inst,sm,id:zId++,sv,rate:rnd(.88,1.12),vp:rnd(.88,1.12),runC:M.clips.Run_Arms&&Math.random()<.4?'Run_Arms':'Run',headB:bones.Head||null,mixer:new THREE.AnimationMixer(inst),cur:null,act:null,hideB:[],partB,hitsArr,cut:{},mats:[mat],hp:1,max:1,speed:.6,ph:rnd(0,6),step:0,atk:.6,flash:0,dead:false,dt:0,bar:null,
     head:bones.Head||bones.Neck||inst,headC:hitsArr.find(h=>h.userData.head)||null,lL:bones.UpperLegL,lR:bones.UpperLegR,aL:bones.UpperArmL,aR:bones.UpperArmR};
   g.traverse(o=>{if(o.isMesh)o.userData.z=z});
   if(type==='boss'){z.bar=panel(256,48,.5,.09);z.bar.m.position.set(0,2.1,0);z.bar.m.userData.nohit=true;b.add(z.bar.m)}
   zAnim(z,'Walk');scene.add(g);zs.push(z);return z}
-function zAnim(z,name,once=false,fade=.25){if(!z.mixer)return;const C=ZT[z.glb].clips,clip=C[name]||C.Walk;if(!clip||z.cur===clip.name)return;
-  const a=z.mixer.clipAction(clip),prev=z.act;a.reset();if(once){a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true}else a.setLoop(THREE.LoopRepeat,Infinity);a.timeScale=1;a.play();
+function zAnim(z,name,once=false,fade=.25,force=false){if(!z.mixer)return;const C=ZT[z.glb].clips,clip=C[name]||C.Walk;if(!clip||(z.cur===clip.name&&!force))return;
+  const a=z.mixer.clipAction(clip),prev=z.act;a.reset();if(once){a.setLoop(THREE.LoopOnce,1);a.clampWhenFinished=true}else a.setLoop(THREE.LoopRepeat,Infinity);a.timeScale=z.rate||1;a.play();
   if(prev&&prev!==a)a.crossFadeFrom(prev,fade,false);else a.time=Math.random()*clip.duration;z.cur=clip.name;z.act=a}
-loadZModel('basic','assets/models/zombie_basic.glb',1.8).catch(e=>console.warn('Modelo de zombie no cargado, uso los procedurales:',e.message));
+for(const[k,h]of[['basic',1.8],['arm',1.75],['chubby',1.8]])loadZModel(k,`assets/models/zombie_${k}.glb`,h).catch(e=>console.warn(`Modelo ${k} no cargado, uso los procedurales:`,e.message));
 
 function drawBar(z){const{ctx,tex}=z.bar;ctx.clearRect(0,0,256,48);ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,0,256,48);ctx.fillStyle='#ff6a00';ctx.fillRect(6,6,244*Math.max(0,z.hp)/z.max,36);
   ctx.fillStyle='#fff';ctx.font='800 26px Rubik, sans-serif';ctx.textAlign='center';ctx.fillText('JEFE',128,34);tex.needsUpdate=true}
@@ -532,16 +579,17 @@ function pickType(){const r=Math.random(),rp=wave>=2?Math.min(.35,.1*(wave-1)):0
 function spawnPoint(p,a,b){for(let i=0;i<60;i++){const[x,z]=ring(a,b),X=p.x+x,Z=p.z+z;if((mr||Math.hypot(X,Z)<=29)&&!inBlock(X,Z))return[X,Z]}
   for(let i=0;i<80;i++){const[X,Z]=ring(0,29);if(Math.hypot(X-p.x,Z-p.z)>=10&&!inBlock(X,Z))return[X,Z]}const[X,Z]=ring(0,29);return[X,Z]}
 function spawn(type,menu=false){const p=playerPos(),[x,z]=menu?spawnPoint(p,7,14):mr?spawnPoint(p,type==='boss'?4.5:3.2,type==='boss'?6.5:5.5):spawnPoint(p,type==='boss'?20:16,24),zz=makeZombie(type);zz.g.position.set(x,0,z);if(!menu)pev(zz.glb?'aparece zombie (modelo)':'aparece '+type);
-  if(!menu){zz.rise=mr?1.8:1.2;zz.riseMax=zz.rise;zz.g.position.y=-1.9*zz.T.s;if(mr)portal(x,z);else{_hp.set(x,.1,z);noise(.5,200,.25,_hp)}}
+  if(!menu){zz.rise=mr?1.8:1.2;zz.riseMax=zz.rise;zz.g.position.y=-1.9*zz.T.s;if(mr)portal(x,z);else{_hp.set(x,.1,z);noise(.5,200,.25,_hp);riseHole(x,z,zz.T.s*zz.sv);dirtBurst(x,z,zz.T.s,10)}}
   const base=2+Math.floor(wave/3),sp=Math.min(2.3,.55+wave*.12)*rnd(.85,1.2);
   const hp=type==='runner'?1:type==='tank'?base*3:type==='boss'?25+wave*3:base;
   zz.hp=zz.max=Math.max(1,Math.round(hp*D().hp));
-  zz.speed=menu?.35:(type==='runner'?Math.min(3.2,sp*1.7):type==='tank'?sp*.6:type==='boss'?.8+wave*.03:sp)*D().spd;
+  zz.speed=menu?.35*zz.rate:(type==='runner'?Math.min(3.2,sp*1.7):type==='tank'?sp*.6:type==='boss'?.8+wave*.03:sp)*D().spd*zz.rate;
   if(zz.bar)drawBar(zz);rebuild();return zz}
 function disposeZ(z){scene.remove(z.g);if(!z.glb)z.g.traverse(o=>{if(o.isMesh&&o!==z.bar?.m&&!o.userData.hitbox)o.geometry.dispose()});z.sm?.skeleton.dispose();if(z.mixer){z.mixer.stopAllAction();z.mixer.uncacheRoot(z.inst)}z.mats.forEach(m=>m.dispose());if(z.bar){z.bar.tex.dispose();z.bar.m.material.dispose();z.bar.m.geometry.dispose()}}
 function clearZ(){for(const z of zs)disposeZ(z);zs.length=0;rebuild()}
 
 // ---------- estado del juego ----------
+let lodF=0,lodSkip=0;
 let mr=false,mode='menu',state='menu',hp=100,score=0,cash=0,wave=0,ammo=12,reloading=0,toSpawn=0,spawnT=0,overT=0,hurtT=0,flashT=0,hbT=0,hudT=0,paused=false,pauseReset=false;
 let dmgLvl=0,magLvl=0,weapon='pistol',hasShotgun=false,sAmmo=6,battery=100,torchOn=true,physReload=false;
 const MAG=()=>12+magLvl*4,DMG=()=>1+dmgLvl,SMAG=()=>6+magLvl*2;
@@ -572,7 +620,7 @@ function nextWave(){wave++;pev('empieza oleada');clearShop();state='play';if(wav
 function waveClear(){state='shop';hp=Math.min(100,hp+20);say('¡Oleada superada!',['+20 de vida · elige una mejora'],3);openShop();setAmb();drawHud()}
 function gameOver(){state='over';overT=0;clearShop();const k='zombiBest_'+(mr?'mr':diff);if(score>getBest(mr?'mr':diff)){try{localStorage.setItem(k,score)}catch(e){}}showBest();setAmb();
   say('Te comieron',[`Oleada ${wave} · ${score} puntos (${D().n})`,mode==='vr'?'Gatillo para jugar otra vez':'Clic para jugar otra vez'],Infinity);tone(200,40,1.2,.15)}
-function hurt(n){if(state!=='play')return;hp-=Math.round(n*D().dmg);hurtT=.6;noise(.25,500,.4);tone(160,70,.3,.12,'square');
+function hurt(n,src){if(state!=='play')return;hp-=Math.round(n*D().dmg);hurtT=.6;if(src)hurtArc(src);noise(.25,500,.4);tone(160,70,.3,.12,'square');
   for(const c of ctrls){try{c.userData.gp?.hapticActuators?.[0]?.pulse(1,120)}catch(e){}}drawHud();if(hp<=0)gameOver()}
 const RT=()=>weapon==='pistol'?1.2:2;
 function reload(){if(reloading>0||curAmmo()===curMag()||state!=='play')return;physReload=mode==='vr'&&!!leftGrip;reloading=physReload?RT()*2.5:RT();reloadMax=reloading;tone(400,300,.08,.08,'square');
@@ -582,11 +630,16 @@ function finishReload(){reloading=0;physReload=false;setAmmo(curMag());gun.rotat
 let reloadMax=1.2;
 const _hp=new THREE.Vector3();
 function hitZ(z,head,pt,mul=1,limb=null,melee=false){if(z.dead)return;blood(pt,head?22:10);play(melee?'bat_hit':'hit_body',melee?.9:.6,pt,rnd(.9,1.1))||noise(.12,melee?400:900,melee?.4:.25);
+  if(head&&!melee)headSnd(pt);
   const d=head?(z.T.headKill&&!melee?999:DMG()*3*mul):DMG()*mul;z.hp-=d;
   if(limb&&z.hp>0)dismember(z,limb);z.mats.forEach(m=>m.emissive.setHex(0x661111));z.flash=.1;if(z.bar)drawBar(z);
   if(z.hp<=0){z.dead=true;z.dt=0;pev('muere zombie');if(z.glb)zAnim(z,'Death',true,.12);dropLoot(z);bloodPool(z.g.position.x,z.g.position.z,rnd(1.1,1.7)*z.T.s);if(head&&z.T.headKill&&!melee)hideBone(z,'head');if(z.bar)z.bar.m.visible=false;const pts=z.T.pts+(head?50:0);score+=pts;cash+=pts;
     (z.headC||z.head).getWorldPosition(_hp);play('thud',.8,z.g.position.clone(),z.type==='boss'?.6:rnd(.9,1.1))||tone(z.T.pitch*1.3,z.T.pitch*.5,.6,.12,'sawtooth',_hp.clone());if(z.type==='boss')say('¡Jefe derrotado!',['+1000 puntos'],2.5);rebuild();drawHud()}
-  else if(z.type==='normal'||z.type==='runner'||melee){const p=playerPos(),k=new THREE.Vector3(z.g.position.x-p.x,0,z.g.position.z-p.z).normalize();z.g.position.addScaledVector(k,melee?(z.type==='boss'?.15:.8):.35)}}
+  else{if(!(z.stagCD>0)){const st=({normal:.38,runner:.3,tank:.2,boss:.13}[z.type]||.3)*(melee?1.5:1)*(head?1.3:1);z.stag=z.stagMax=st;z.stagCD=st+({tank:.7,boss:1.1}[z.type]||.08);pev('tambaleo');
+      if(z.glb&&!z.crawl)zAnim(z,'HitReact',true,.06,true)}
+    if(z.type==='normal'||z.type==='runner'||melee){const p=playerPos(),k=new THREE.Vector3(z.g.position.x-p.x,0,z.g.position.z-p.z).normalize();z.g.position.addScaledVector(k,melee?(z.type==='boss'?.15:.8):.35)}}}
+function headSnd(pt){pev('tiro a la cabeza');tone(2300,1450,.09,.09,'triangle');tone(820,520,.12,.07,'square',pt);noise(.1,3200,.3,pt);play('hit_body',.45,pt,1.75);
+  try{(mode==='vr'?rightCtrl:null)?.userData.gp?.hapticActuators?.[0]?.pulse(1,70)}catch(e){}}
 // ---------- portales (realidad mixta) ----------
 const portals=[];function portal(x,z){const s=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.soft,color:0x8a3aff,transparent:true,opacity:.9,depthWrite:false,blending:THREE.AdditiveBlending}));
   s.position.set(x,1.1,z);s.scale.set(.2,2.4,1);scene.add(s);const r=new THREE.Mesh(new THREE.RingGeometry(.35,.6,24),new THREE.MeshBasicMaterial({color:0xb070ff,transparent:true,opacity:.8,side:THREE.DoubleSide,depthWrite:false}));
@@ -599,7 +652,8 @@ function dismember(z,limb){pev('desmembrar');const isLeg=limb[0]==='l',grp=z[lim
   if(c){grp.getWorldPosition(c.position);grp.getWorldQuaternion(c.quaternion);if(z.glb)grp.getWorldScale(c.scale);else c.scale.setScalar(z.T.s);scene.add(c);
   gore.push({o:c,v:new THREE.Vector3(rnd(-1.5,1.5),rnd(1.5,3),rnd(-1.5,1.5)),w:new THREE.Vector3(rnd(-6,6),rnd(-6,6),rnd(-6,6)),life:3})}
   grp.getWorldPosition(_hp);z.cut[limb]=true;hideBone(z,limb);blood(_hp.clone(),16);noise(.2,600,.3);
-  if(isLeg&&!z.crawl){z.crawl=true;z.speed*=.45;if(!z.glb){z.b.position.z=-1.35;z.b.rotation.x=1.3}else zAnim(z,'Crawl',false,.15);z.cut.lL=z.cut.lR=true;hideBone(z,'lL');hideBone(z,'lR')}
+  if(isLeg&&z.glb&&!ZT[z.glb].clips.Crawl)z.hp=0; // modelo sin animación de gatear: cae muerto (hitZ lo remata)
+  if(isLeg&&!z.crawl&&z.hp>0){z.crawl=true;z.speed*=.45;if(!z.glb){z.b.position.z=-1.35;z.b.rotation.x=1.3}else zAnim(z,'Crawl',false,.15);z.cut.lL=z.cut.lR=true;hideBone(z,'lL');hideBone(z,'lR')}
   if(!isLeg)z.arms=(z.arms||0)+1;rebuild()}
 // ---------- botín ----------
 const loot=[];const lootG=new THREE.BoxGeometry(.22,.22,.22);
@@ -799,29 +853,32 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
     if(g.life<=0){scene.remove(g.o);if(g.o.userData.own)g.o.geometry.dispose();gore.splice(i,1)}}}
   if(run&&(state==='play'||state==='shop')){hudT-=dt;if(hudT<=0){hudT=.1;drawHud()}}
   // zombies
-  if(run){const p=playerPos();let steps=3;
+  if(run){const p=playerPos();let steps=3;lodF++;
     for(let i=zs.length-1;i>=0;i--){const z=zs[i];
-      if(z.mixer){z.mixer.update(dt);for(const hb of z.hideB)hb.scale.setScalar(1e-4)}
+      // lejos (>15 m) la animación se actualiza 1 de cada 3 cuadros (alternando zombies): mismo movimiento, menos trabajo
+      if(z.mixer){z.mdt=(z.mdt||0)+dt;const far=(p.x-z.g.position.x)**2+(p.z-z.g.position.z)**2>225;if(!far||z.dead||z.rise>0||(lodF+z.id)%3===0){z.mixer.update(z.mdt);z.mdt=0;for(const hb of z.hideB)hb.scale.setScalar(1e-4)}else lodSkip++}
+      if(z.stagCD>0)z.stagCD-=dt;
       if(z.flash>0){z.flash-=dt;if(z.flash<=0)z.mats.forEach(m=>m.emissive.setHex(0))}
       if(z.mcd>0)z.mcd-=dt;
       if(z.dead){z.dt+=dt;if(!z.crawl&&!z.glb)z.b.rotation.x=-Math.min(1,z.dt*2.5)*Math.PI/2;if(z.dt>2.5)z.g.position.y-=dt*.4*z.T.s;if(z.dt>4){disposeZ(z);zs.splice(i,1)}continue}
-      if(z.rise>0){z.rise-=dt;z.g.position.y=-1.9*z.T.s*Math.max(0,z.rise)/z.riseMax;z.g.lookAt(p.x,z.g.position.y,p.z);z.b.rotation.z=Math.sin(t*9)*.1;continue}
+      if(z.rise>0){z.rise-=dt;z.g.position.y=-1.9*z.T.s*Math.max(0,z.rise)/z.riseMax;z.g.lookAt(p.x,z.g.position.y,p.z);z.b.rotation.z=Math.sin(t*9)*.1;if(!mr&&Math.random()<dt*14)dirtBurst(z.g.position.x,z.g.position.z,z.T.s,2);continue}
+      if(z.stag>0){z.stag-=dt;if(!z.glb&&!z.crawl)z.b.rotation.x=z.stag>0?-.35*z.stag/z.stagMax:0;z.g.lookAt(p.x,0,p.z);continue}
       if(blockers.length)pushOut(z.g.position,.3*z.T.s);
       const dx=p.x-z.g.position.x,dz=p.z-z.g.position.z,d=Math.hypot(dx,dz),stop=state==='play'?.85*z.T.s:5;
-      if(d>stop){const sp=z.speed*dt;z.g.position.x+=dx/d*sp;z.g.position.z+=dz/d*sp;z.ph+=dt*(1+z.speed*4/z.T.s);
+      if(d>stop){const sp=z.speed*dt;z.g.position.x+=dx/d*sp;z.g.position.z+=dz/d*sp;z.ph+=dt*(1+z.speed*4/z.T.s)*(z.rate||1);
         const sn=Math.sin(z.ph);
-        if(z.glb){zAnim(z,z.crawl?'Crawl':z.speed>1.3?'Run':'Walk');if(z.act)z.act.timeScale=Math.min(1.8,Math.max(.6,z.speed/(z.crawl?.5:z.cur==='Run'?2:.8)))}
+        if(z.glb){zAnim(z,z.crawl?'Crawl':z.speed>1.3?z.runC:'Walk');if(z.act)z.act.timeScale=Math.min(1.9,Math.max(.6,z.speed/(z.crawl?.5:z.speed>1.3?2:.8)))}
         else if(z.crawl){z.aL.rotation.x=-2.7+sn*.5;z.aR.rotation.x=-2.7-sn*.5;z.b.rotation.z=Math.sin(z.ph*.5)*.12}
         else{z.lL.rotation.x=sn*.6;z.lR.rotation.x=-sn*.6;z.b.rotation.z=Math.sin(z.ph*.5)*.08;z.aL.rotation.x=-1.45+sn*.15;z.aR.rotation.x=-1.45-sn*.15}
         const sg=sn>0?1:-1;if(sg!==z.step){z.step=sg;if(state==='play'&&d<12&&steps>0){steps--;const sr=z.type==='boss'?.6:z.type==='tank'?.8:z.type==='runner'?1.2:rnd(.9,1.1);play('step',z.type==='boss'?1:z.type==='tank'?.7:.45,z.g.position.clone(),sr)||noise(.07,z.type==='boss'?160:320,(z.type==='boss'?.35:z.type==='tank'?.2:.1),z.g.position)}}}
-      else if(state==='play'){z.atk-=dt;if(z.glb){zAnim(z,z.crawl?'Crawl':'Idle_Attack');if(z.act)z.act.timeScale=1}else{const base=z.crawl?-2.7:-1.45;z.aL.rotation.x=base+Math.sin(t*12)*.5;z.aR.rotation.x=base-Math.sin(t*12)*.5}if(z.atk<=0){z.atk=z.T.cd;hurt(z.T.dmg*Math.max(.3,1-.35*(z.arms||0)))}}
+      else if(state==='play'){z.atk-=dt;if(z.glb){zAnim(z,z.crawl?'Crawl':ZT[z.glb].atk);if(z.act)z.act.timeScale=z.rate}else{const base=z.crawl?-2.7:-1.45;z.aL.rotation.x=base+Math.sin(t*12)*.5;z.aR.rotation.x=base-Math.sin(t*12)*.5}if(z.atk<=0){z.atk=z.T.cd;hurt(z.T.dmg*Math.max(.3,1-.35*(z.arms||0)),z.g.position)}}
       else if(z.glb)zAnim(z,'Idle');
       z.g.lookAt(p.x,0,p.z);
-      if(state==='play'&&d<16&&Math.random()<dt*(z.type==='boss'?.12:.05)){(z.headC||z.head).getWorldPosition(_hp);const f=z.T.pitch*rnd(.85,1.15),gr={normal:1,runner:1.25,tank:.8,boss:.6}[z.type]*rnd(.92,1.08);play(pick(GROWLS),z.type==='boss'?1:.7,_hp.clone(),gr)||tone(f,f*.65,rnd(.7,1.2),z.type==='boss'?.3:.14,'sawtooth',_hp.clone())}}
+      if(state==='play'&&d<16&&Math.random()<dt*(z.type==='boss'?.12:.05)){(z.headC||z.head).getWorldPosition(_hp);const f=z.T.pitch*(z.vp||1)*rnd(.95,1.05),gr={normal:1,runner:1.25,tank:.8,boss:.6}[z.type]*(z.vp||1)*rnd(.97,1.03);play(pick(GROWLS),z.type==='boss'?1:.7,_hp.clone(),gr)||tone(f,f*.65,rnd(.7,1.2),z.type==='boss'?.3:.14,'sawtooth',_hp.clone())}}
     for(let i=0;i<zs.length;i++)for(let j=i+1;j<zs.length;j++){if(zs[i].dead||zs[j].dead)continue;const a=zs[i].g.position,b=zs[j].g.position,dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz),m=.3*(zs[i].T.s+zs[j].T.s);
       if(d>0&&d<m){const k=(m-d)/2/d;a.x+=dx*k;a.z+=dz*k;b.x-=dx*k;b.z-=dz*k}}}
   // efectos
-  updDrops(dt);updPools(dt);updBlobs();if(run)updDust(dt,t);
+  updDrops(dt);updPools(dt);updBlobs();if(run)updDust(dt,t);updDirt(dt);updEyes(t);updArcs(dt);
   if(flashT>0){flashT-=dt;if(flashT<=0){muzzle.visible=false;tracer.visible=false}}muzzleL.intensity=flashT>0?(weapon==='shotgun'?14:9)*(flashT/.05):0;
   gun.rotation.x*=Math.pow(.001,dt);
   hurtT=Math.max(0,hurtT-dt);hurtM.opacity=hurtT*.6;
@@ -836,7 +893,7 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
 
 // ganchos de prueba (consola)
 window.__zombi={get state(){return state},get wave(){return wave},get cash(){return cash},get hp(){return hp},get types(){return zs.filter(z=>!z.dead).map(z=>z.type)},
-  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get perf(){return {on:perfOn,fps:perf.fps,calls:perf.calls,b:[...perf.b.entries()]}},setPerf:v=>setPerf(v),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles,progs:renderer.info.programs.length}},spawnN(t='normal'){spawn(t)},bolt(){boltT=0},get hits(){return perf.hit},zhead(i=0){const z=zs.filter(z=>!z.dead)[i];const v=new THREE.Vector3();(z.headC||z.head).getWorldPosition(v);return [z.glb||'proc',v.toArray().map(x=>+x.toFixed(2)),z.g.position.toArray().map(x=>+x.toFixed(2))]},showHits(v){HITM.wireframe=true;HITM.color.set(0x00ffff);for(const z of zs)for(const h of z.hitsArr)h.visible=v},aimShoot(i,k){const z=zs.filter(z=>!z.dead)[i];if(!z)return 'none';const h=z.hitsArr.find(h=>h.userData.part===k&&!h.userData.off)||z.hitsArr.find(h=>!h.userData.off);if(!h)return 'nohit';h.getWorldPosition(_hp);const c=playerPos().clone(),d=_hp.clone().sub(c);yaw=Math.atan2(-d.x,-d.z);pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld(true);const hp0=z.hp;shoot(camera,null);return {hp0,hp:z.hp,dead:z.dead,cut:{...z.cut},crawl:!!z.crawl,parts:zParts.length}},zinfo(){return zs.map(z=>({t:z.type,glb:!!z.glb,dead:z.dead,cut:Object.keys(z.cut),anim:z.cur,crawl:!!z.crawl}))},get zt(){return Object.fromEntries(Object.entries(ZT).map(([k,v])=>[k,{k:+v.k.toFixed(3),h:+v.h.toFixed(3),hit:v.hit.map(r=>r.name+':'+r.part),limbs:Object.keys(v.limbGeo),clips:Object.keys(v.clips)}]))},breakdown(){const c={};scene.traverseVisible(o=>{if(!(o.isMesh||o.isPoints||o.isLine||o.isSprite))return;let k=o.userData.z?'zombie':'otro';if(k==='otro'){let q=o;while(q&&q.parent!==scene)q=q.parent;k=q===o?(o.isInstancedMesh?'inst':o.material?.type||'?'):(q.name||q.type+'#'+scene.children.indexOf(q)+'('+q.children.length+')')+(o.isInstancedMesh?'/inst':'')}c[k]=(c[k]||0)+1});return c},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
+  clear(){for(const z of zs)if(!z.dead){z.dead=true;z.dt=0}toSpawn=0;rebuild()},goto(w){wave=w-1;clearZ();nextWave()},money(n){cash+=n;drawHud()},get shop(){return shopItems.map(s=>s.m.position.toArray().map(v=>+v.toFixed(2)))},get cam(){return [yaw,pitch,playerPos().toArray()]},look(a,b){yaw=a;pitch=b},pull(d){const p=playerPos();for(const z of zs){const v=z.g.position,dx=v.x-p.x,dz=v.z-p.z,l=Math.hypot(dx,dz)||1;v.x=p.x+dx/l*d;v.z=p.z+dz/l*d}},get weapon(){return [weapon,hasShotgun,curAmmo(),battery,torchOn]},get loot(){return loot.length},get crawl(){return zs.filter(z=>z.crawl).length},melee:()=>pcMelee(),get perf(){return {on:perfOn,fps:perf.fps,calls:perf.calls,b:[...perf.b.entries()]}},setPerf:v=>setPerf(v),get sfx(){return Object.keys(SFX)},giveShotgun(){hasShotgun=true;sAmmo=SMAG()},get vr(){return [mode,!!leftGrip,!!rightCtrl,reloading,physReload]},get info(){return {calls:renderer.info.render.calls,tris:renderer.info.render.triangles,progs:renderer.info.programs.length}},spawnN(t='normal'){spawn(t)},bolt(){boltT=0},get hits(){return perf.hit},zhead(i=0){const z=zs.filter(z=>!z.dead)[i];const v=new THREE.Vector3();(z.headC||z.head).getWorldPosition(v);return [z.glb||'proc',v.toArray().map(x=>+x.toFixed(2)),z.g.position.toArray().map(x=>+x.toFixed(2))]},showHits(v){HITM.wireframe=true;HITM.color.set(0x00ffff);for(const z of zs)for(const h of z.hitsArr)h.visible=v},aimShoot(i,k){const z=zs.filter(z=>!z.dead)[i];if(!z)return 'none';const h=z.hitsArr.find(h=>h.userData.part===k&&!h.userData.off)||z.hitsArr.find(h=>!h.userData.off);if(!h)return 'nohit';h.getWorldPosition(_hp);const c=playerPos().clone(),d=_hp.clone().sub(c);yaw=Math.atan2(-d.x,-d.z);pitch=Math.atan2(d.y,Math.hypot(d.x,d.z));camera.rotation.set(pitch,yaw,0,'YXZ');camera.updateMatrixWorld(true);const hp0=z.hp;shoot(camera,null);return {hp0,hp:z.hp,dead:z.dead,cut:{...z.cut},crawl:!!z.crawl,parts:zParts.length}},zinfo(){return zs.map(z=>({t:z.type,glb:!!z.glb,dead:z.dead,cut:Object.keys(z.cut),anim:z.cur,crawl:!!z.crawl}))},get zt(){return Object.fromEntries(Object.entries(ZT).map(([k,v])=>[k,{k:+v.k.toFixed(3),h:+v.h.toFixed(3),hit:v.hit.map(r=>r.name+':'+r.part),limbs:Object.keys(v.limbGeo),clips:Object.keys(v.clips)}]))},breakdown(){const c={};scene.traverseVisible(o=>{if(!(o.isMesh||o.isPoints||o.isLine||o.isSprite))return;let k=o.userData.z?'zombie':'otro';if(k==='otro'){let q=o;while(q&&q.parent!==scene)q=q.parent;k=q===o?(o.isInstancedMesh?'inst':o.material?.type||'?'):(q.name||q.type+'#'+scene.children.indexOf(q)+'('+q.children.length+')')+(o.isInstancedMesh?'/inst':'')}c[k]=(c[k]||0)+1});return c},tp(x,z){dolly.position.set(x,0,z)},map:m=>setMap(m),setMR:v=>setMR(v),get mr(){return mr},unlock(){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR()},hurtFrom(i=0,n=1){const z=zs.filter(z=>!z.dead)[i];hurt(n,z.g.position);return {hp,arcs:ARC.filter(a=>a.t>0).map(a=>+a.m.rotation.z.toFixed(2))}},get fx(){return {eyes:eyeIM.count,dirt:dirtIM.count,puff:puffIM.count,hole:holeIM.count,arcs:ARC.filter(a=>a.t>0).length,lodSkip,texFreed,tex:renderer.info.memory.textures,geo:renderer.info.memory.geometries}},zx(){return zs.map(z=>({t:z.type,cur:z.cur,stag:+(z.stag||0).toFixed(2),sv:+(z.sv||1).toFixed(2),rate:+(z.rate||1).toFixed(2),runC:z.runC,eyes:!!(z.glb&&ZT[z.glb].eyes)}))},freeTex,get zpos(){return zs.filter(z=>!z.dead).map(z=>[z.type,+z.g.position.x.toFixed(1),+z.g.position.z.toFixed(1)])}};
 }
 </script>
 </body>

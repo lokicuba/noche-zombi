@@ -24,7 +24,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1
 <canvas id="c"></canvas>
 
 <style>
-#ui{position:fixed;inset:0;display:flex;align-items:flex-end;padding:clamp(16px,4vw,48px);background:linear-gradient(180deg,rgba(4,9,6,.15) 30%,rgba(4,9,6,.88)),url('assets/ui/cover_menu_v2.jpg') center/cover no-repeat;overflow-y:auto}
+#ui{position:fixed;inset:0;display:flex;align-items:flex-end;padding:clamp(16px,4vw,48px);background:linear-gradient(180deg,rgba(4,9,6,.15) 30%,rgba(4,9,6,.88)),url('assets/ui/cover_menu_v2.jpg') center 12%/cover no-repeat;overflow-y:auto}
 .card{width:min(580px,100%);background:var(--glass);border:1px solid rgba(157,255,58,.35);border-radius:18px;padding:clamp(20px,3vw,32px);backdrop-filter:blur(6px);box-shadow:0 20px 60px rgba(0,0,0,.6)}
 h1{font:400 clamp(48px,9vw,86px)/1 Creepster,Impact,sans-serif;margin:0 0 6px;color:var(--acid);text-shadow:0 4px 0 #1d3a0a,0 0 30px rgba(157,255,58,.35);letter-spacing:1px}
 .lead{margin:0 0 16px;color:var(--dim);max-width:48ch}
@@ -451,9 +451,9 @@ const GTEX={};function gtex(n){if(!GTEX[n]){const t=new THREE.TextureLoader().lo
    m.position.set(x,y,z);m.rotation.y=ry;m.renderOrder=1;m.userData.keep=true;parent.add(m)};
  gdec(cemG,'decal_sangre_1.png',2.5,3.5,2.2,.7,.025);gdec(cemG,'decal_grietas.png',-3,5,3,1.9,.025);gdec(cemG,'decal_huellas.png',.5,-4,2.4,2.8,.025);gdec(cemG,'decal_pintada.png',-6,-2,2.6,.4,.025);
  gdec(townG,'decal_alcantarilla.png',2,-8,1.4,.2,.035);gdec(townG,'decal_sangre_2.png',-2,7,2.4,1.2,.035);gdec(townG,'decal_grietas.png',8,1.5,3,2.4,.035);gdec(townG,'decal_huellas.png',1.5,12,2.4,3,.035);gdec(townG,'decal_pintada.png',-8,-1.5,2.8,1.6,.035);
- {const fach=new THREE.Mesh(new THREE.PlaneGeometry(7,1.75),new THREE.MeshStandardMaterial({map:gtex('sign_super_fachada.png'),roughness:.8}));
+ {const fach=new THREE.Mesh(new THREE.PlaneGeometry(7,1.75),new THREE.MeshBasicMaterial({map:gtex('sign_super_fachada.png'),color:0xcccccc}));
   fach.position.set(0,3.7,23.25);fach.userData.keep=true;marketG.add(fach);
-  const cem=new THREE.Mesh(new THREE.PlaneGeometry(5,1.25),new THREE.MeshStandardMaterial({map:gtex('sign_cementerio.png'),roughness:.8,side:THREE.DoubleSide}));
+  const cem=new THREE.Mesh(new THREE.PlaneGeometry(5,1.25),new THREE.MeshBasicMaterial({map:gtex('sign_cementerio.png'),color:0xcccccc,side:THREE.DoubleSide}));
   cem.position.set(0,2.9,-26);cem.userData.keep=true;cemG.add(cem);
   for(const sx of[-1,1]){const post=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,3.4,8),poleM);
    post.position.set(sx*2.2,1.7,-26);post.userData.keep=true;cemG.add(post)}}
@@ -553,9 +553,9 @@ function panel(w,h,pw,ph){const cv=document.createElement('canvas');cv.width=w;c
 const msg=panel(1024,400,1.3,.51);msg.m.position.set(0,.1,-1.6);msg.m.visible=false;camera.add(msg.m);let msgT=0;
 const coverDerrota=new Image();coverDerrota.src='assets/ui/cover_derrota.jpg';
 function say(title,lines=[],t=2.5){const{ctx,cv}=msg;ctx.clearRect(0,0,cv.width,cv.height);ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=18;
-  if(title==='Te comieron'&&coverDerrota.complete&&coverDerrota.naturalWidth){ctx.drawImage(coverDerrota,0,-56,cv.width,cv.width/2);
-    ctx.fillStyle='rgba(4,9,6,.45)';ctx.fillRect(0,0,cv.width,cv.height)}
-  ctx.fillStyle='#9dff3a';ctx.font='104px Creepster, Impact, sans-serif';ctx.fillText(title,512,140);
+  const conPortada=title==='Te comieron'&&coverDerrota.complete&&coverDerrota.naturalWidth;
+  if(conPortada){ctx.drawImage(coverDerrota,112,0,800,400);ctx.fillStyle='rgba(4,9,6,.35)';ctx.fillRect(0,0,cv.width,cv.height)}
+  if(!conPortada){ctx.fillStyle='#9dff3a';ctx.font='104px Creepster, Impact, sans-serif';ctx.fillText(title,512,140)}
   ctx.fillStyle='#e8f3e6';ctx.font='600 44px Rubik, sans-serif';lines.forEach((l,i)=>ctx.fillText(l,512,230+i*62));
   msg.tex.needsUpdate=true;msg.m.visible=true;msgT=t}
 const hud=panel(512,320,.2,.125);hud.m.position.set(0,.05,.06);hud.m.rotation.x=-1.0;
@@ -667,9 +667,9 @@ function dirtBurst(x,z,s,n){for(let i=0;i<n;i++){const d=dirt[dirtI++%NDIRT],a=M
   if(n>=2)puff(x+rnd(-.25,.25)*s,rnd(.15,.45),z+rnd(-.25,.25)*s,rnd(.5,.9)*s,1.4,C_DUST,.25)}
 function puff(x,y,z,s,life,c,up){if(c===C_SMOKE){spawnSmoke(x,y,z,s,life,up);return}const P=puffs[puffI++%NPUFF];P.p.set(x,y,z);P.life=life;P.s=s;P.c=c;P.up=up}
 // v21 prueba: humo animado de Gemini (hoja 4x4, 16 cuadros)
-const smokes=[];{const base=new THREE.TextureLoader().load('assets/textures/fx_humo_4x4.png',undefined,undefined,()=>console.warn('fx_humo_4x4 no cargó'));
+const smokes=[];{const base=new THREE.TextureLoader().load('assets/textures/fx_humo_4x4.png',()=>{for(const S of smokes)S.sp.material.map.needsUpdate=true},undefined,()=>console.warn('fx_humo_4x4 no cargó'));
  base.colorSpace=THREE.SRGBColorSpace;
- for(let i=0;i<14;i++){const t=base.clone();t.repeat.set(.25,.25);t.needsUpdate=true;
+ for(let i=0;i<14;i++){const t=base.clone();t.repeat.set(.25,.25);
   const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,opacity:0,depthWrite:false}));
   sp.visible=false;scene.add(sp);smokes.push({sp,life:0,max:1,s:1,up:.3})}}
 let smokeI=0;
@@ -949,7 +949,7 @@ const WN={pistol:'Pistola',shotgun:'Escopeta',rifle:'Rifle'},MUZ={pistol:-.19,sh
 function setWeapon(w){pev('cambio de arma');if((w==='shotgun'&&!hasShotgun)||(w==='rifle'&&!hasRifle))return;if(reloading>0)return;weapon=w;pistolG.visible=w==='pistol';shotG.visible=w==='shotgun';rifG.visible=w==='rifle';muzzle.position.z=MUZ[w];tone(300,260,.06,.08,'square');drawHud()}
 function nextWeapon(){const ow=['pistol'];if(hasShotgun)ow.push('shotgun');if(hasRifle)ow.push('rifle');if(ow.length>1)setWeapon(ow[(ow.indexOf(weapon)+1)%ow.length])}
 
-const HUD_ICON={};for(const n of['pistola','escopeta','rifle','bate','machete','dinero','cofre','vida','oleada','generador','rescate','barricada']){
+const HUD_ICON={};for(const n of['pistola','escopeta','rifle','bate','machete','dinero','cofre','vida','oleada','generador','rescate','barricada','granada']){
   const im=new Image();im.onload=()=>{try{drawHud()}catch(e){}};im.src='assets/ui/icon_'+n+'_v2.png';HUD_ICON[n]=im}
 const hudIcon=(ctx,n,x,y,sz)=>{const im=HUD_ICON[n];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x,y,sz,sz)};
 function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba(6,16,11,.86)';ctx.beginPath();ctx.roundRect(4,4,504,312,28);ctx.fill();
@@ -963,7 +963,7 @@ function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba
   ctx.fillStyle='#9dff3a';ctx.fillText(`${score} pts`,24,198);
   hudIcon(ctx,'dinero',22,204,36);ctx.fillStyle='#ffd34d';ctx.fillText(`$ ${cash}`,64,234);
   if(kStreak>=3){ctx.fillStyle='#ff9a2a';ctx.fillText(`Racha x${kStreak}`,190,234)}
-  if(typeof chest!=='undefined'&&chest.m&&chest.m.visible&&!chest.used){hudIcon(ctx,'cofre',22,244,36);ctx.fillStyle='#ffc040';ctx.font='600 24px Rubik, sans-serif';ctx.fillText('Cofre sorpresa',64,272);ctx.font='600 27px Rubik, sans-serif'}
+  if(typeof chest!=='undefined'&&chest.m&&chest.m.visible&&!chest.used){hudIcon(ctx,'cofre',232,240,36);ctx.fillStyle='#ffc040';ctx.font='600 24px Rubik, sans-serif';ctx.fillText('Cofre sorpresa',274,270);ctx.font='600 27px Rubik, sans-serif'}
   const cx=392,cy=128,R=104;ctx.fillStyle='#0d2414';ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.fill();ctx.strokeStyle='rgba(157,255,58,.35)';ctx.lineWidth=2;
   for(const r of[R*.5,R]){ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke()}ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();
   ctx.fillStyle='#9dff3a';ctx.beginPath();ctx.moveTo(cx,cy-10);ctx.lineTo(cx-7,cy+8);ctx.lineTo(cx+7,cy+8);ctx.fill();
@@ -972,7 +972,7 @@ function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba
     let x=sd/25*R,y=-fw/25*R;const l=Math.hypot(x,y);if(l>R-6){x*=(R-6)/l;y*=(R-6)/l}
     ctx.fillStyle=z.type==='boss'?'#ff6a00':z.type==='runner'?'#ffd020':z.type==='tank'?'#d070ff':'#ff3b3b';ctx.beginPath();ctx.arc(cx+x,cy+y,z.type==='boss'?11:z.type==='tank'?8:6,0,7);ctx.fill()}
   if(typeof objRadar==='function')objRadar(ctx,cx,cy,R,p);
-  ctx.textAlign='left';ctx.font='600 27px Rubik, sans-serif';ctx.fillStyle='#b8e07a';ctx.fillText(`Granadas ${grens}`,24,270);
+  ctx.textAlign='left';ctx.font='600 27px Rubik, sans-serif';hudIcon(ctx,'granada',22,240,36);ctx.fillStyle='#b8e07a';ctx.fillText(`Granadas ${grens}`,64,270);
   if(objText){hudIcon(ctx,{gen:'generador',door:'barricada',rescue:'rescate'}[OBJ.k]||'oleada',22,276,34);ctx.fillStyle='#ffd34d';ctx.font='600 24px Rubik, sans-serif';ctx.fillText(objText,62,304)}
   hud.tex.needsUpdate=true}
 

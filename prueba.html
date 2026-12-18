@@ -208,11 +208,13 @@ const dirtM=new THREE.MeshStandardMaterial({color:0x2e2519,roughness:1});
 // lápidas con tope redondo, cruces y tumbas
 const tombShape=new THREE.Shape();tombShape.moveTo(-.26,0);tombShape.lineTo(-.26,.5);tombShape.absarc(0,.5,.26,Math.PI,0,true);tombShape.lineTo(.26,0);tombShape.lineTo(-.26,0);
 const tombG=new THREE.ExtrudeGeometry(tombShape,{depth:.12,bevelEnabled:true,bevelThickness:.02,bevelSize:.02,bevelSegments:1,curveSegments:8});tombG.translate(0,0,-.06);
+const lapM=[1,2].map(i=>{const t=texLoader.load('assets/textures/tex_lapida_'+i+'.png');t.colorSpace=THREE.SRGBColorSpace;t.repeat.set(1/.52,1/.78);t.offset.set(.5,0);
+  return new THREE.MeshStandardMaterial({map:t,roughness:.95})});
 const tombBase=new THREE.BoxGeometry(.72,.1,.32),CEMB=[],CEMD=[],holeM=new THREE.MeshBasicMaterial({color:0x060504});
 const crossV=new THREE.BoxGeometry(.12,1,.12),crossH=new THREE.BoxGeometry(.55,.12,.12),moundG=new THREE.BoxGeometry(.7,.14,1.5);
 for(let i=0;i<46;i++){const[x,z]=ring(5,30);if(Math.hypot(x-13,z+17)<5.5)continue;const g=new THREE.Group(),ry=rnd(-.25,.25)+(Math.random()<.5?0:Math.PI);CEMD.push([x,z,1.1,1.5,ry+Math.atan2(x,z)]);
   if(Math.random()<.25){const v=new THREE.Mesh(crossV,darkStoneM);v.position.y=.5;const h=new THREE.Mesh(crossH,darkStoneM);h.position.y=.72;g.add(v,h)}
-  else{const t=new THREE.Mesh(tombG,stoneM);t.scale.setScalar(rnd(.8,1.25));t.position.y=.08;const b=new THREE.Mesh(tombBase,darkStoneM);b.position.y=.05;g.add(t,b)}
+  else{const t=new THREE.Mesh(tombG,Math.random()<.4?lapM[Math.floor(Math.random()*2)]:stoneM);t.scale.setScalar(rnd(.8,1.25));t.position.y=.08;const b=new THREE.Mesh(tombBase,darkStoneM);b.position.y=.05;g.add(t,b)}
   if(Math.random()<.6){const m=new THREE.Mesh(moundG,dirtM);m.position.set(0,.03,.85);m.rotation.x=rnd(-.05,.05);g.add(m)}
   g.position.set(x,0,z);g.rotation.set(rnd(-.08,.08),ry+Math.atan2(x,z),rnd(-.1,.1));scene.add(g)}
 for(let i=0;i<8;i++){const[x,z]=ring(9,34),s=rnd(.6,1.1);if(Math.hypot(x-13,z+17)<5)continue;const c=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),woodM);c.scale.setScalar(s);c.position.set(x,s/2,z);c.rotation.y=rnd(0,3);scene.add(c);CEMD.push([x,z,s*1.8,s*1.8,0])}
@@ -457,6 +459,14 @@ const GTEX={};function gtex(n){if(!GTEX[n]){const t=new THREE.TextureLoader().lo
   cem.position.set(0,2.9,-26);cem.userData.keep=true;cemG.add(cem);
   for(const sx of[-1,1]){const post=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,3.4,8),poleM);
    post.position.set(sx*2.2,1.7,-26);post.userData.keep=true;cemG.add(post)}}
+ const wdec=(grp,file,x,y,z,ry,w)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,w),new THREE.MeshBasicMaterial({map:gtex(file),color:0xbbbbbb}));
+   m.position.set(x,y,z);m.rotation.y=ry;m.userData.keep=true;grp.add(m)};
+ const tienda=(file,x,z,ry)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(4,1),new THREE.MeshBasicMaterial({map:gtex(file),color:0xcccccc}));
+   m.position.set(x,2.7,z);m.rotation.y=ry;m.userData.keep=true;townG.add(m)};
+ tienda('sign_tienda_bodega.png',8.2,12,-Math.PI/2);tienda('sign_tienda_taller.png',-8.2,12,Math.PI/2);
+ tienda('sign_tienda_farmacia.png',8.2,-12,-Math.PI/2);tienda('sign_tienda_bar.png',-8.2,-12,Math.PI/2);
+ wdec(townG,'decal_sebusca.png',8.2,1.6,18,-Math.PI/2,1.1);wdec(townG,'decal_periodico.png',-8.2,1.6,-18,Math.PI/2,1.1);
+ wdec(marketG,'decal_periodico.png',6,1.7,22.9,Math.PI,1.1);wdec(marketG,'decal_sebusca.png',-6,1.7,22.9,Math.PI,1.1);
  gdec(marketG,'decal_sangre_3.png',0,8,2.2,.9,.035);gdec(marketG,'decal_huellas.png',-2,-6,2.4,2.2,.035);gdec(marketG,'decal_grietas.png',6,-12,2.6,1.4,.035)}
 const MENTRY=[[-6,21.6],[6,21.6],[0,-21.6],[15.8,-14],[-15.8,6]];
 // reparte la textura por metros en cada cara de una caja (no se estira)
@@ -477,7 +487,7 @@ function buildMarket(){if(marketBuilt)return;marketBuilt=true;const G=marketG,{W
   T3.prod.wrapT=T3.sign.wrapS=T3.sign.wrapT=THREE.ClampToEdgeWrapping;
   const M=o=>new THREE.MeshStandardMaterial(o);
   const floorM=M({map:T3.tile,normalMap:normalFrom(T3.tile,1.5),roughness:.38,metalness:.05,vertexColors:true}),wallM=M({map:T3.wall,normalMap:normalFrom(T3.wall,2),roughness:.9}),
-    ceilM=M({color:0x34362f,roughness:1}),shelfM=M({color:0x8a949c,metalness:.35,roughness:.55}),prodM=M({map:T3.prod,roughness:.75}),darkM=M({color:0x15181a,roughness:.5,metalness:.4}),
+    ceilM=M({color:0x34362f,roughness:1}),shelfM=M({color:0x8a949c,metalness:.35,roughness:.55}),prodM=M({map:T3.prod,roughness:.75}),prodM1=M({map:gtex('tex_estante_1.png'),roughness:.75}),prodM2=M({map:gtex('tex_estante_2.png'),roughness:.75}),darkM=M({color:0x15181a,roughness:.5,metalness:.4}),
     counterM=M({color:0x6a3a2a,roughness:.7}),glassM=M({color:0x203038,metalness:.9,roughness:.08,transparent:true,opacity:.38,depthWrite:false}),frameM=M({color:0x2a2c2e,metalness:.6,roughness:.45}),
     offM=M({color:0xb8bab4,roughness:.6}),cardM=M({color:0x9a7a50,roughness:.9}),wireM=M({map:T3.wire,metalness:.6,roughness:.4,alphaTest:.5,side:THREE.DoubleSide}),
     panelM=new THREE.MeshBasicMaterial({color:0xe6eeff}),screenM=new THREE.MeshBasicMaterial({color:0x3a8a4a}),signM=new THREE.MeshBasicMaterial({map:T3.sign,side:THREE.DoubleSide}),
@@ -505,8 +515,8 @@ function buildMarket(){if(marketBuilt)return;marketBuilt=true;const G=marketG,{W
   // estanterías con productos (una sola textura atlas para todo)
   const shelf=(x,z0,z1,n)=>{const L=z1-z0,zc=(z0+z1)/2;B(1.2,.15,L,shelfM,x,.075,zc);B(.05,2.1,L,shelfM,x,1.05,zc);for(const zz of[z0+.03,z1-.03])B(1.24,2.15,.06,shelfM,x,1.075,zz);
     for(const y of[.6,1.05,1.5,1.95])B(1.2,.035,L,shelfM,x,y,zc);
-    for(const sd of[-1,1])for(let r=0;r<4;r++){if(Math.random()<.12)continue;const g=new THREE.PlaneGeometry(L-.1,.38),row=(n+r+(sd>0?1:0))%4;uvRect(g,Math.random(),1-(row+1)/4+.003,(L-.1)/2.4,.244);
-      const m=new THREE.Mesh(g,prodM);m.rotation.y=sd*Math.PI/2;m.position.set(x+sd*.58,[.15,.62,1.07,1.52][r]+.2,zc);G.add(m)}
+    for(const sd of[-1,1])for(let r=0;r<4;r++){if(Math.random()<.12)continue;const g=new THREE.PlaneGeometry(L-.1,.38),row=(n+r+(sd>0?1:0))%4;uvRect(g,Math.random(),0,(L-.1)/2.4,1);
+      const m=new THREE.Mesh(g,(n+r)%2?prodM1:prodM2);m.rotation.y=sd*Math.PI/2;m.position.set(x+sd*.58,[.15,.62,1.07,1.52][r]+.2,zc);G.add(m)}
     block(x-.75,x+.75,z0-.15,z1+.15)};
   [-13,-8.5,-4,4,8.5,13].forEach((x,i)=>{for(const[z0,z1]of[[-19,-9.25],[-6.75,3]])shelf(x,z0,z1,i)});
   // carteles de pasillo colgados y de salida
@@ -552,9 +562,11 @@ function panel(w,h,pw,ph){const cv=document.createElement('canvas');cv.width=w;c
   const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false,fog:false}));m.renderOrder=999;return{cv,ctx,tex,m}}
 const msg=panel(1024,400,1.3,.51);msg.m.position.set(0,.1,-1.6);msg.m.visible=false;camera.add(msg.m);let msgT=0;
 const coverDerrota=new Image();coverDerrota.src='assets/ui/cover_derrota.jpg';
+const coverVictoria=new Image();coverVictoria.src='assets/ui/cover_victoria.jpg';
 function say(title,lines=[],t=2.5){const{ctx,cv}=msg;ctx.clearRect(0,0,cv.width,cv.height);ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=18;
-  const conPortada=title==='Te comieron'&&coverDerrota.complete&&coverDerrota.naturalWidth;
-  if(conPortada){ctx.drawImage(coverDerrota,112,0,800,400);ctx.fillStyle='rgba(4,9,6,.35)';ctx.fillRect(0,0,cv.width,cv.height)}
+  const portada=title==='Te comieron'?coverDerrota:title==='¡Oleada superada!'?coverVictoria:null;
+  const conPortada=portada&&portada.complete&&portada.naturalWidth;
+  if(conPortada){ctx.drawImage(portada,112,0,800,400);ctx.fillStyle='rgba(4,9,6,.35)';ctx.fillRect(0,0,cv.width,cv.height)}
   if(!conPortada){ctx.fillStyle='#9dff3a';ctx.font='104px Creepster, Impact, sans-serif';ctx.fillText(title,512,140)}
   ctx.fillStyle='#e8f3e6';ctx.font='600 44px Rubik, sans-serif';lines.forEach((l,i)=>ctx.fillText(l,512,230+i*62));
   msg.tex.needsUpdate=true;msg.m.visible=true;msgT=t}
@@ -707,7 +719,10 @@ function updHitFlash(dt){let k=0;camera.getWorldQuaternion(_qf);for(const H of h
 // viñeta roja que late con poca vida
 const vigT=ctex(128,(x,s)=>{const g=x.createRadialGradient(s/2,s/2,s*.22,s/2,s/2,s*.62);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,255,255,1)');x.fillStyle=g;x.fillRect(0,0,s,s)});vigT.wrapS=vigT.wrapT=THREE.ClampToEdgeWrapping;
 const vig=new THREE.Mesh(new THREE.PlaneGeometry(1.3,1.3),new THREE.MeshBasicMaterial({map:vigT,color:0xb00000,transparent:true,opacity:0,depthTest:false,depthWrite:false,fog:false}));vig.position.z=-.3;vig.renderOrder=998;vig.visible=false;camera.add(vig);
-function updVig(t){const on=state==='play'&&hp<35&&hp>0&&!paused;vig.visible=on;if(on)vig.material.opacity=(.35+.25*Math.max(0,Math.sin(t*7.4)))*(1.2-hp/35*.5)}
+const splat=new THREE.Mesh(new THREE.PlaneGeometry(1.15,1.15),new THREE.MeshBasicMaterial({map:gtex('fx_sangre_pantalla.png'),transparent:true,opacity:0,depthTest:false,depthWrite:false,fog:false}));
+splat.position.z=-.29;splat.renderOrder=997;splat.visible=false;camera.add(splat);
+function updVig(t){const on=state==='play'&&hp<35&&hp>0&&!paused;vig.visible=on;if(on)vig.material.opacity=(.35+.25*Math.max(0,Math.sin(t*7.4)))*(1.2-hp/35*.5);
+  const so=state==='play'&&!paused?Math.min(.9,hurtT*1.4):0;splat.visible=so>.02;if(splat.visible)splat.material.opacity=so}
 // la cabeza revienta con un tiro a la cabeza que mata
 function headPop(z,pt){chunks(pt,12,1,C_GORE,1.1);blood(pt,30);noise(.18,900,.35,pt);pev('cabeza revienta')}
 // ojos rojos que brillan en los zombies nuevos (una sola malla instanciada para todos)

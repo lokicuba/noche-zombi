@@ -1200,7 +1200,7 @@ let rightCtrl=null,leftCtrl=null,leftGrip=null;
 const ctrls=[0,1].map(i=>{const c=renderer.xr.getController(i),gr=renderer.xr.getControllerGrip(i);dolly.add(c,gr);
   c.addEventListener('connected',e=>{c.userData.hand=e.data.handedness;c.userData.gp=e.data.gamepad;
     if(e.data.handedness==='right'){rightCtrl=c;gun.position.set(0,0,0);laser.visible=true;gun.visible=true;c.add(gun)}else{leftCtrl=c;leftGrip=gr;gr.add(hud.m);gr.add(perfP.m);perfP.m.visible=perfOn;gr.add(batG);gr.add(handG);batG.visible=true}});
-  c.addEventListener('disconnected',()=>{c.userData.gp=null;if(rightCtrl===c)rightCtrl=null;if(leftCtrl===c){leftCtrl=null;leftGrip=null;batG.visible=false}});
+  c.addEventListener('disconnected',()=>{c.userData.gp=null;if(trigSrc===c)trigSrc=null;if(rightCtrl===c)rightCtrl=null;if(leftCtrl===c){leftCtrl=null;leftGrip=null;batG.visible=false;holdG=false;handG.visible=false;gHist.length=0}});
   c.addEventListener('selectstart',()=>{if(c.userData.hand==='right'){trigSrc=c;trigGp=c.userData.gp}if(c.userData.hand==='right'||state==='over')shoot(c,c.userData.gp);else if(c.userData.hand==='left')grabGren()});
   c.addEventListener('selectend',()=>{if(c.userData.hand==='right'){if(trigSrc===c)trigSrc=null}else if(c.userData.hand==='left')throwGren()});
   c.addEventListener('squeezestart',()=>{if(c.userData.hand==='right')reload()});
@@ -1244,7 +1244,7 @@ async function startXR(kind){audio();try{
   const s=await navigator.xr.requestSession(kind,kind==='immersive-ar'?{requiredFeatures:['local-floor']}:{optionalFeatures:['local-floor','bounded-floor']});
   setMR(kind==='immersive-ar');await renderer.xr.setSession(s);try{if(s.supportedFrameRates&&[...s.supportedFrameRates].includes(90))s.updateTargetFrameRate(90).catch(()=>{})}catch(e){}mode='vr';paused=false;ui.hidden=true;cross.hidden=hud.cv.hidden=true;camera.rotation.set(0,0,0);reset();
   s.addEventListener('visibilitychange',()=>{pev('visor: '+s.visibilityState);
-    if(s.visibilityState!=='visible'){if(state==='play'||state==='shop'){paused=true;say('Pausa',['Ponte el visor para seguir'],Infinity)}}
+    if(s.visibilityState!=='visible'){trigSrc=null;holdG=false;handG.visible=false;gHist.length=0;if(state==='play'||state==='shop'){paused=true;say('Pausa',['Ponte el visor para seguir'],Infinity)}}
     else if(paused){paused=false;msg.m.visible=false;if(state==='play')say('¡Sigue!',[],1.2)}});
   if(mr)say('Invasión en casa',['Se abren portales en tu cuarto','Mira a tu alrededor'],3.5);
   s.addEventListener('end',()=>{showPerfSum();perfP.m.visible=false;setMR(false);mode='menu';state='menu';paused=false;msg.m.visible=false;gun.visible=false;batG.visible=false;camera.add(gun);clearLoot();dolly.position.set(0,0,0);dolly.rotation.set(0,0,0);

@@ -757,7 +757,7 @@ const PERKS=[{id:'shot',t:'Escopeta',c:600},{id:'gren',t:'2 granadas',c:500},{id
 let bank=0,perks=[];try{bank=+localStorage.getItem('zombiBank')||0;perks=JSON.parse(localStorage.getItem('zombiPerks')||'[]');if(!Array.isArray(perks))perks=[]}catch(e){perks=[]}
 const hasPerk=k=>perks.includes(k);
 function saveCareer(){try{localStorage.setItem('zombiBank',bank);localStorage.setItem('zombiPerks',JSON.stringify(perks))}catch(e){}}
-const PERK_ICON={shot:'escopeta',gren:'granada',mach:'machete',vida:'botiquin',rifle:'pistola',bala:'municion'};
+const PERK_ICON={shot:'escopeta',gren:'granada',mach:'machete',vida:'botiquin',rifle:'rifle',bala:'municion'};
 function showPerks(){$('bank').textContent=bank;const el=$('perks');el.textContent='';for(const P of PERKS){const b=document.createElement('button'),own=hasPerk(P.id);b.type='button';const ic=document.createElement('img');ic.src='assets/ui/icon_'+PERK_ICON[P.id]+'_v2.png';ic.alt='';b.append(ic,document.createTextNode(own?`✓ ${P.t}`:`${P.t} · ${P.c}`));
   b.setAttribute('aria-pressed',own);b.disabled=!own&&bank<P.c;if(!own)b.addEventListener('click',()=>{if(bank<P.c||hasPerk(P.id))return;bank-=P.c;perks.push(P.id);saveCareer();showPerks()});el.append(b)}}
 showPerks();
@@ -1088,7 +1088,7 @@ const ITEMS=[
   {id:'go',t:'Siguiente oleada',d:()=>'Cuando estés listo',c:()=>0}];
 const owns=it=>(it.id==='shot'&&hasShotgun)||(it.id==='rifle'&&hasRifle)||(it.id==='mach'&&hasMach);
 const itemBlocked=it=>(it.id==='heal'&&hp>=maxHP)||owns(it)||(it.id==='gren'&&grens>=8)||(it.id==='bat'&&battery>=100);
-const SHOP_ICON={};for(const[id,n]of Object.entries({dmg:'municion',mag:'municion',heal:'botiquin',shot:'escopeta',rifle:'pistola',mach:'machete',gren:'granada',bat:'linterna'})){
+const SHOP_ICON={};for(const[id,n]of Object.entries({dmg:'municion',mag:'municion',heal:'botiquin',shot:'escopeta',rifle:'rifle',mach:'machete',gren:'granada',bat:'linterna'})){
   const im=new Image();im.onload=()=>shopItems.forEach(drawItem);im.src='assets/ui/icon_'+n+'_v2.png';SHOP_ICON[id]=im}
 function drawItem(pn){const{ctx,tex}=pn,it=pn.it,c=it.c(),ok=it.id==='go'||(cash>=c&&!itemBlocked(it));
   ctx.clearRect(0,0,512,256);ctx.fillStyle=it.id==='go'?'rgba(29,58,10,.92)':'rgba(6,16,11,.9)';ctx.beginPath();ctx.roundRect(6,6,500,244,26);ctx.fill();

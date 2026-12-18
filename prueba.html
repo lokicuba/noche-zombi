@@ -655,7 +655,19 @@ const holes=Array.from({length:NHOLE},()=>({x:0,z:0,s:1,life:0}));let holeI=0;co
 function riseHole(x,z,s){const H=holes[holeI++%NHOLE];H.x=x;H.z=z;H.s=s;H.life=14}
 function dirtBurst(x,z,s,n){for(let i=0;i<n;i++){const d=dirt[dirtI++%NDIRT],a=Math.random()*6.28,r=rnd(.1,.4)*s;d.p.set(x+Math.cos(a)*r,.05,z+Math.sin(a)*r);d.v.set(Math.cos(a)*rnd(.3,1.2),rnd(1.5,3.4),Math.sin(a)*rnd(.3,1.2));d.r=rnd(0,6);d.s=rnd(.6,1.5)*s;d.life=1.6;d.c=C_DIRT}
   if(n>=2)puff(x+rnd(-.25,.25)*s,rnd(.15,.45),z+rnd(-.25,.25)*s,rnd(.5,.9)*s,1.4,C_DUST,.25)}
-function puff(x,y,z,s,life,c,up){const P=puffs[puffI++%NPUFF];P.p.set(x,y,z);P.life=life;P.s=s;P.c=c;P.up=up}
+function puff(x,y,z,s,life,c,up){if(c===C_SMOKE){spawnSmoke(x,y,z,s,life,up);return}const P=puffs[puffI++%NPUFF];P.p.set(x,y,z);P.life=life;P.s=s;P.c=c;P.up=up}
+// v21 prueba: humo animado de Gemini (hoja 4x4, 16 cuadros)
+const smokes=[];{const base=new THREE.TextureLoader().load('assets/textures/fx_humo_4x4.png',undefined,undefined,()=>console.warn('fx_humo_4x4 no cargó'));
+ base.colorSpace=THREE.SRGBColorSpace;
+ for(let i=0;i<14;i++){const t=base.clone();t.repeat.set(.25,.25);t.needsUpdate=true;
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,transparent:true,opacity:0,depthWrite:false}));
+  sp.visible=false;scene.add(sp);smokes.push({sp,life:0,max:1,s:1,up:.3})}}
+let smokeI=0;
+function spawnSmoke(x,y,z,s,life,up){const S=smokes[smokeI++%smokes.length];S.sp.position.set(x,y,z);S.life=S.max=life;S.s=s;S.up=up;S.sp.visible=true}
+function updSmoke(dt){for(const S of smokes){if(S.life<=0)continue;S.life-=dt;if(S.life<=0){S.sp.visible=false;continue}
+  S.sp.position.y+=dt*S.up;const k=1-S.life/S.max,f=Math.min(15,Math.floor(k*16)),t=S.sp.material.map;
+  t.offset.set((f%4)/4,1-(Math.floor(f/4)+1)/4);
+  const sc=S.s*(1+k*1.6);S.sp.scale.set(sc,sc,1);S.sp.material.opacity=.5*Math.min(1,S.life/.35)*Math.min(1,k*6+.2)}}
 // trozos que saltan desde un punto (tierra del impacto o restos de la cabeza)
 function chunks(p,n,s,c,sp=1){for(let i=0;i<n;i++){const d=dirt[dirtI++%NDIRT],a=Math.random()*6.28;d.p.copy(p);d.v.set(Math.cos(a)*rnd(.3,1.3)*sp,rnd(1,2.6)*sp,Math.sin(a)*rnd(.3,1.3)*sp);d.r=rnd(0,6);d.s=rnd(.5,1.1)*s;d.life=1.4;d.c=c}}
 function updDirt(dt){let k=0,any=false;for(let i=0;i<NDIRT;i++){const d=dirt[i];if(d.life<=0)continue;d.life-=dt;if(d.p.y>.03){d.v.y-=9.8*dt;d.p.addScaledVector(d.v,dt);d.r+=dt*8}else{d.p.y=.03;d.v.set(0,0,0)}
@@ -925,12 +937,21 @@ const WN={pistol:'Pistola',shotgun:'Escopeta',rifle:'Rifle'},MUZ={pistol:-.19,sh
 function setWeapon(w){pev('cambio de arma');if((w==='shotgun'&&!hasShotgun)||(w==='rifle'&&!hasRifle))return;if(reloading>0)return;weapon=w;pistolG.visible=w==='pistol';shotG.visible=w==='shotgun';rifG.visible=w==='rifle';muzzle.position.z=MUZ[w];tone(300,260,.06,.08,'square');drawHud()}
 function nextWeapon(){const ow=['pistol'];if(hasShotgun)ow.push('shotgun');if(hasRifle)ow.push('rifle');if(ow.length>1)setWeapon(ow[(ow.indexOf(weapon)+1)%ow.length])}
 
+const HUD_ICON={};for(const n of['pistola','escopeta','rifle','bate','machete','dinero','cofre']){
+  const im=new Image();im.onload=()=>{try{drawHud()}catch(e){}};im.src='assets/ui/icon_'+n+'_v2.png';HUD_ICON[n]=im}
+const hudIcon=(ctx,n,x,y,sz)=>{const im=HUD_ICON[n];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x,y,sz,sz)};
 function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba(6,16,11,.86)';ctx.beginPath();ctx.roundRect(4,4,504,312,28);ctx.fill();
   ctx.fillStyle='#3a1414';ctx.fillRect(24,26,250,28);ctx.fillStyle=hp<35?'#ff1a1a':'#ff3b3b';ctx.fillRect(24,26,250*Math.max(0,hp)/maxHP,28);
   ctx.fillStyle='#e8f3e6';ctx.font='600 27px Rubik, sans-serif';ctx.textAlign='left';
-  ctx.fillText(`Oleada ${wave}`,24,88);ctx.fillText(reloading>0?(physReload?'Mano izq. al arma':'Recargando…'):`${WN[weapon]} ${curAmmo()}/${curMag()}`,24,124);
+  ctx.fillText(`Oleada ${wave}`,24,88);
+  hudIcon(ctx,{pistol:'pistola',shotgun:'escopeta',rifle:'rifle'}[weapon],22,94,36);
+  const wtxt=reloading>0?(physReload?'Mano izq. al arma':'Recargando…'):`${WN[weapon]} ${curAmmo()}/${curMag()}`;
+  ctx.fillText(wtxt,64,124);hudIcon(ctx,hasMach?'machete':'bate',70+ctx.measureText(wtxt).width,94,36);
   ctx.fillStyle=battery<20?'#ff8a5a':'#cfe8ff';ctx.fillText(`Luz ${Math.round(battery)}%${torchOn?'':' (apagada)'}`,24,160);
-  ctx.fillStyle='#9dff3a';ctx.fillText(`${score} pts`,24,198);ctx.fillStyle='#ffd34d';ctx.fillText(`$ ${cash}`,24,234);if(kStreak>=3){ctx.fillStyle='#ff9a2a';ctx.fillText(`Racha x${kStreak}`,150,234)}
+  ctx.fillStyle='#9dff3a';ctx.fillText(`${score} pts`,24,198);
+  hudIcon(ctx,'dinero',22,204,36);ctx.fillStyle='#ffd34d';ctx.fillText(`$ ${cash}`,64,234);
+  if(kStreak>=3){ctx.fillStyle='#ff9a2a';ctx.fillText(`Racha x${kStreak}`,190,234)}
+  if(typeof chest!=='undefined'&&chest.m&&chest.m.visible&&!chest.used){hudIcon(ctx,'cofre',22,244,36);ctx.fillStyle='#ffc040';ctx.font='600 24px Rubik, sans-serif';ctx.fillText('Cofre sorpresa',64,272);ctx.font='600 27px Rubik, sans-serif'}
   const cx=392,cy=128,R=104;ctx.fillStyle='#0d2414';ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.fill();ctx.strokeStyle='rgba(157,255,58,.35)';ctx.lineWidth=2;
   for(const r of[R*.5,R]){ctx.beginPath();ctx.arc(cx,cy,r,0,7);ctx.stroke()}ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();
   ctx.fillStyle='#9dff3a';ctx.beginPath();ctx.moveTo(cx,cy-10);ctx.lineTo(cx-7,cy+8);ctx.lineTo(cx+7,cy+8);ctx.fill();
@@ -1334,7 +1355,7 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
     for(let i=0;i<zs.length;i++)for(let j=i+1;j<zs.length;j++){if(zs[i].dead||zs[j].dead)continue;const a=zs[i].g.position,b=zs[j].g.position,dx=a.x-b.x,dz=a.z-b.z,d=Math.hypot(dx,dz),m=.3*(zs[i].T.s+zs[j].T.s);
       if(d>0&&d<m){const k=(m-d)/2/d;a.x+=dx*k;a.z+=dz*k;b.x-=dx*k;b.z-=dz*k}}}
   // efectos
-  updDrops(dt);updPools(dt);updBlobs();if(run){updDust(dt,t);updGren(dt)}updDirt(dt);updEyes(t);updArcs(dt);updCases(dt);updHitFlash(dt);updVig(t);
+  updDrops(dt);updPools(dt);updBlobs();if(run){updDust(dt,t);updGren(dt)}updDirt(dt);updSmoke(dt);updEyes(t);updArcs(dt);updCases(dt);updHitFlash(dt);updVig(t);
   if(flashT>0){flashT-=dt;if(flashT<=0){muzzle.visible=false;flashSpr.visible=false;tracer.visible=false}}muzzleL.intensity=flashT>0?(weapon==='shotgun'?14:9)*(flashT/.05):0;
   gun.rotation.x*=Math.pow(.001,dt);
   hurtT=Math.max(0,hurtT-dt);hurtM.opacity=hurtT*.6;

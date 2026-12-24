@@ -608,11 +608,13 @@ const magMesh=new THREE.Mesh(geo(.026,.08,.035),new THREE.MeshStandardMaterial({
 const torchRig=new THREE.Object3D();torchRig.matrixAutoUpdate=false;scene.add(torchRig);
 const muzzleL=new THREE.PointLight(0xffb45a,0,7,2);muzzleL.position.set(0,-.02,-.28);torchRig.add(muzzleL);
 const torch=new THREE.SpotLight(0xfff0d0,0,26,.4,.55,1.2);torch.position.set(0,-.03,-.1);torchRig.add(torch);const torchTgt=new THREE.Object3D();torchTgt.position.set(0,-.03,-5);torchRig.add(torchTgt);torch.target=torchTgt;
-box(.03,.03,.05,gm,0,-.035,-.12,gun);const lens=box(.024,.024,.004,new THREE.MeshBasicMaterial({color:0xfff6dd}),0,-.035,-.147,gun);
+const torchG=new THREE.Group();gun.add(torchG);box(.03,.03,.05,gm,0,-.035,-.12,torchG);const lens=box(.024,.024,.004,new THREE.MeshBasicMaterial({color:0xfff6dd}),0,-.035,-.147,torchG);
 const beamTex=ctex(8,(x,s)=>{const g=x.createLinearGradient(0,0,0,s);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,s,s)});beamTex.wrapS=beamTex.wrapT=THREE.ClampToEdgeWrapping;
 const beamGeo=new THREE.ConeGeometry(1.5,6,20,1,true);beamGeo.translate(0,-3,0);beamGeo.rotateX(Math.PI/2);
 const beam=new THREE.Mesh(beamGeo,new THREE.MeshBasicMaterial({color:0xfff0d0,alphaMap:beamTex,transparent:true,opacity:.07,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false}));
-beam.position.set(0,-.035,-.15);beam.renderOrder=5;gun.add(beam);
+beam.position.set(0,-.035,-.15);beam.renderOrder=5;torchG.add(beam);
+// en la escopeta la linterna va bajo la punta del cañón; en las demás armas, donde siempre
+function placeTorch(w){const sg=w==='shotgun',y=sg?-.025:0,z=sg?-.465:0;torchG.position.set(0,y,z);torch.position.set(0,-.03+y,-.1+z);torchTgt.position.y=-.03+y}
 // bate para la mano izquierda
 const batG=new THREE.Group(),batBody=new THREE.Group(),machG=new THREE.Group();{const hM=new THREE.MeshStandardMaterial({color:0x1d1a18,roughness:.9}),bM=new THREE.MeshStandardMaterial({map:TX.wood,normalMap:NM.wood,color:0xb08a60,roughness:.8});
   const h=new THREE.Mesh(new THREE.CylinderGeometry(.018,.022,.26,10),hM);h.rotation.x=-Math.PI/2;h.position.z=-.06;
@@ -963,7 +965,7 @@ const MAG=()=>12+magLvl*4,DMG=()=>1+dmgLvl+perkDmg,SMAG=()=>6+magLvl*2,RMAG=()=>
 const curMag=()=>weapon==='pistol'?MAG():weapon==='rifle'?RMAG():SMAG(),curAmmo=()=>weapon==='pistol'?ammo:weapon==='rifle'?rAmmo:sAmmo;
 function setAmmo(v){if(weapon==='pistol')ammo=v;else if(weapon==='rifle')rAmmo=v;else sAmmo=v}
 const WN={pistol:'Pistola',shotgun:'Escopeta',rifle:'Rifle'},MUZ={pistol:-.19,shotgun:-.62,rifle:-.67};
-function setWeapon(w){pev('cambio de arma');if((w==='shotgun'&&!hasShotgun)||(w==='rifle'&&!hasRifle))return;if(reloading>0)return;weapon=w;pistolG.visible=w==='pistol';shotG.visible=w==='shotgun';rifG.visible=w==='rifle';muzzle.position.z=MUZ[w];tone(300,260,.06,.08,'square');drawHud()}
+function setWeapon(w){pev('cambio de arma');if((w==='shotgun'&&!hasShotgun)||(w==='rifle'&&!hasRifle))return;if(reloading>0)return;weapon=w;pistolG.visible=w==='pistol';shotG.visible=w==='shotgun';rifG.visible=w==='rifle';muzzle.position.z=MUZ[w];placeTorch(w);tone(300,260,.06,.08,'square');drawHud()}
 function nextWeapon(){const ow=['pistol'];if(hasShotgun)ow.push('shotgun');if(hasRifle)ow.push('rifle');if(ow.length>1)setWeapon(ow[(ow.indexOf(weapon)+1)%ow.length])}
 
 const HUD_ICON={};for(const n of['pistola','escopeta','rifle','bate','machete','dinero','cofre','vida','oleada','generador','rescate','barricada','granada']){

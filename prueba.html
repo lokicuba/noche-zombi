@@ -484,6 +484,7 @@ function buildMarket(){if(marketBuilt)return;marketBuilt=true;const G=marketG,{W
         x.fillStyle='rgba(255,255,255,.55)';x.fillRect(px+3,row*r+r-h*.7,w-9,h*.22);x.fillStyle='rgba(0,0,0,.3)';x.fillRect(px+w-6,row*r+r-h-4,3,h);px+=w+(Math.random()<.12?rnd(20,60):0)}}}),
     sign:ctex(512,(x,s)=>{const r=s/4,L=['SALIDA','PASILLO 1','PASILLO 2','PASILLO 3'];for(let i=0;i<4;i++){x.fillStyle=i?'#1e3e7a':'#127a2a';x.fillRect(0,i*r,s,r);x.fillStyle='#f4f4ee';x.font='800 64px Rubik, sans-serif';x.textAlign='center';x.fillText(L[i],s/2,i*r+r*.68)}}),
     wire:ctex(64,(x,s)=>{x.clearRect(0,0,s,s);x.strokeStyle='#c8ccd0';x.lineWidth=3;for(let k=0;k<=s;k+=16){x.beginPath();x.moveTo(k,0);x.lineTo(k,s);x.moveTo(0,k);x.lineTo(s,k);x.stroke()}})};
+  for(const n of['tex_estante_1.png','tex_estante_2.png'])gtex(n).wrapS=THREE.RepeatWrapping;
   T3.prod.wrapT=T3.sign.wrapS=T3.sign.wrapT=THREE.ClampToEdgeWrapping;
   const M=o=>new THREE.MeshStandardMaterial(o);
   const floorM=M({map:T3.tile,normalMap:normalFrom(T3.tile,1.5),roughness:.38,metalness:.05,vertexColors:true}),wallM=M({map:T3.wall,normalMap:normalFrom(T3.wall,2),roughness:.9}),
@@ -523,7 +524,7 @@ function buildMarket(){if(marketBuilt)return;marketBuilt=true;const G=marketG,{W
   const sign=(row,x,y,z,ry,w=1.6)=>{const g=new THREE.PlaneGeometry(w,w/4);uvRect(g,0,1-(row+1)/4+.004,1,.242);const m=new THREE.Mesh(g,signM);m.position.set(x,y,z);m.rotation.y=ry;G.add(m)};
   {const names=['sign_super_salida.png','sign_super_pasillo1.png','sign_super_pasillo2.png','sign_super_pasillo3.png'];let done=0;
    const cv=document.createElement('canvas');cv.width=cv.height=1024;const cx=cv.getContext('2d');
-   names.forEach((n,i)=>{const im=new Image();im.onload=()=>{cx.drawImage(im,0,i*256,1024,256);if(++done===4){T3.sign.image=cv;T3.sign.needsUpdate=true}};im.onerror=()=>console.warn('no cargó '+n);im.src='assets/textures/'+n})}
+   names.forEach((n,i)=>{const im=new Image();im.onload=()=>{cx.drawImage(im,0,i*256,1024,256);if(++done===4){T3.sign.dispose();T3.sign.image=cv;T3.sign.needsUpdate=true}};im.onerror=()=>console.warn('no cargó '+n);im.src='assets/textures/'+n})}
   [[-10.75,1],[0,2],[10.75,3]].forEach(([x,r])=>{for(const z of[-14,-2])sign(r,x,3.3,z,Math.PI/2)});
   sign(0,-6,3.4,D-.25,Math.PI,1.2);sign(0,6,3.4,D-.25,Math.PI,1.2);sign(0,0,2.95,-D+.25,0,1.2);
   // neveras del fondo con productos tras el cristal
@@ -633,8 +634,9 @@ whenProps(P=>{fitKit(pistolG,P,'Pistol',.25,-.2,.13);fitKit(shotG,P,'Shotgun',.9
   for(const o of[...batBody.children]){batBody.remove(o);o.geometry.dispose()}batBody.add(new THREE.Mesh(g,P.gunMat));for(const o of[...batG.children])if(o.isMesh)machG.add(o)}); // el mango solo hace falta para el machete
 batG.visible=false;const batTip=new THREE.Object3D();batTip.position.z=-.62;batG.add(batTip);const batMid=new THREE.Object3D();batMid.position.z=-.4;batG.add(batMid);
 const muzzle=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),new THREE.MeshBasicMaterial({color:0xffd34d}));muzzle.position.z=-.19;muzzle.visible=false;gun.add(muzzle);
-const flashSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:gtex('fx_fogonazo_1.png'),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
-flashSpr.scale.set(.3,.3,1);flashSpr.position.z=-.19;flashSpr.visible=false;gun.add(flashSpr);
+const flashSpr=new THREE.Sprite(new THREE.SpriteMaterial({map:null,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));
+for(const i of[1,2,3]){const n='fx_fogonazo_'+i+'.png';GTEX[n]=new THREE.TextureLoader().load('assets/textures/'+n,t=>renderer.initTexture(t),undefined,()=>console.warn('no cargó '+n));GTEX[n].colorSpace=THREE.SRGBColorSpace}
+flashSpr.material.map=GTEX['fx_fogonazo_1.png'];flashSpr.scale.set(.3,.3,1);flashSpr.position.z=-.19;flashSpr.visible=false;gun.add(flashSpr);
 const laser=new THREE.Mesh(new THREE.CylinderGeometry(.0015,.0015,10,4),new THREE.MeshBasicMaterial({color:0xff3030,transparent:true,opacity:.35}));
 laser.rotation.x=Math.PI/2;laser.position.z=-5.17;gun.add(laser);gun.visible=false;camera.add(gun);
 const tracer=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xffe08a}));

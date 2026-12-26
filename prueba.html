@@ -159,6 +159,7 @@ const poolTex=ctex(64,(x,s)=>{const g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s
 
 // ---------- mundo ----------
 const hemi=new THREE.HemisphereLight(0x8aa3c8,0x1a2414,1.1);scene.add(hemi);let hemiB=1.1,moonB=1.1;
+const NOCHE={pueblo:[.32,.44],cementerio:[.36,.55],super:[.38,.3]}; // luz ambiente y luna durante la partida, por mapa
 // relámpagos de vez en cuando: solo sube la luz que ya existe (no cuesta nada) + trueno sintetizado
 let boltT=rnd(18,35),boltSeq=[],boltK=0;
 function lightning(dt,play){if(!play||mr){boltK=0;return 0}boltT-=dt;
@@ -286,7 +287,7 @@ const fires=[];
 for(const[fx,fz]of[[2.5,-2.5],[-7,6]]){const barrel=new THREE.Mesh(new THREE.CylinderGeometry(.3,.3,.9,14),new THREE.MeshStandardMaterial({color:0x4a3a30,metalness:.5,roughness:.6}));barrel.position.set(fx,.45,fz);scene.add(barrel);
   const flame=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.soft,color:0xff8a2a,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));flame.position.set(fx,1.15,fz);flame.scale.set(.8,1.1,1);scene.add(flame);
   const core=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.soft,color:0xffe08a,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));core.position.set(fx,1.0,fz);core.scale.set(.4,.55,1);scene.add(core);
-  const L=new THREE.PointLight(0xff7a2a,11,17,1.5);L.position.set(fx,1.5,fz);scene.add(L);fires.push({flame,core,L})}
+  const L=new THREE.PointLight(0xff7a2a,26,15,1.5);L.position.set(fx,1.5,fz);scene.add(L);fires.push({flame,core,L})}
 // niebla baja
 {const n=16,pm=new THREE.MeshStandardMaterial({color:0x24323c,roughness:.08,metalness:.3,emissive:0x16242e,alphaMap:charcoTex,transparent:true,opacity:.6,depthWrite:false}),im=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),pm,n),m4=new THREE.Matrix4();
   for(let i=0;i<n;i++){const[x,z]=ring(3,27);m4.makeScale(rnd(1.2,3),1,rnd(.8,2)).premultiply(new THREE.Matrix4().makeRotationY(rnd(0,3))).setPosition(x,.01,z);im.setMatrixAt(i,m4)}scene.add(im)}
@@ -379,7 +380,7 @@ function buildTown(){if(townBuilt)return;townBuilt=true;const G=townG,M={};
   for(const[ox,oz]of[[-15.5,-12],[-12.5,-15.8],[-18,-15]])TD.push([ox,oz,rnd(1,1.8),rnd(.8,1.4),rnd(0,3),DOIL]);TD.push([-15,-14,12,8,0]);TD.push([-19,-22.5,8.5,6.5,0]);
   bx(7,3.4,5,mat('h0xc8c0b0',()=>new THREE.MeshStandardMaterial({map:TX2.siding,normalMap:NM2.siding,color:0xc8c0b0,roughness:1})),-19,1.7,-22.5);block(-19,-22.5,7,5);bx(3,1.4,.06,litM,-19,1.7,-19.96);
   bx(.25,6,.25,steel,-9,3,-9);const sign=bx(2.4,2.4,.2,new THREE.MeshBasicMaterial({map:TX2.gas}),-9,6.6,-9,Math.PI/4);sign.userData.keep=true;block(-9,-9,.25,.25);
-  const gl=new THREE.PointLight(0xd8ffe8,13,19,1.4);gl.position.set(-15,3.6,-14);G.add(gl);lamps.push({L:gl,base:13,br:false});
+  const gl=new THREE.PointLight(0xd8ffe8,24,17,1.4);gl.position.set(-15,3.6,-14);G.add(gl);lamps.push({L:gl,base:24,br:false});
   // carros abandonados
   const cars=[[2.5,8,.3],[-2,-17,2.6],[17,2.2,1.4],[-9,1.8,-1.2],[1.5,-26,.1]];
   const KT=[],VK=Object.keys(VEH),pcars=[];
@@ -400,7 +401,7 @@ function buildTown(){if(townBuilt)return;townBuilt=true;const G=townG,M={};
   const pole=new THREE.MeshStandardMaterial({color:0x2a2c2e,metalness:.6,roughness:.5});
   const LS=[];[[6.9,6.9],[-6.9,6.9],[6.9,-6.9],[-6.9,-20],[6.9,20],[-6.9,24],[20,6.9],[-24,-6.9]].forEach(([x,z],i)=>{bx(.16,4.6,.16,pole,x,2.3,z);bx(.34,.5,.34,pole,x,.25,z);bx(.5,.12,.3,pole,x,4.62,z);block(x,z,.2,.2);
     const sp=bill();sp.scale.set(1.6,1.6,1);sp.position.set(x,4.6,z);LS.push(sp);
-    const L=i<3?new THREE.PointLight(0xffc070,12,16,1.5):null;if(L){L.position.set(x,4.4,z);G.add(L)}lamps.push({L,sp,base:12,br:i===1||i===5})});
+    const L=i<3?new THREE.PointLight(0xffc070,26,14,1.5):null;if(L){L.position.set(x,4.4,z);G.add(L)}lamps.push({L,sp,base:26,br:i===1||i===5})});
   G.add(billboards(LS,{color:0xffd08a,blending:THREE.AdditiveBlending}));
   {const pw=[];for(const pz of[-27,-13.5,13.5,27]){const px=7.7;bx(.26,7.4,.26,woodM,px,3.7,pz);bx(2.2,.14,.14,woodM,px,6.9,pz,Math.PI/2);for(const o of[-.8,0,.8])bx(.08,.16,.08,white,px,7.05,pz+o);block(px,pz,.3,.3);pw.push(pz);TD.push([px,pz,1.2,1.2,0])}
     for(let i=0;i<pw.length-1;i++)for(const o of[-.8,0,.8]){const a=new THREE.Vector3(7.7,7.1,pw[i]+o),b=new THREE.Vector3(7.7,7.1,pw[i+1]+o),m=a.clone().lerp(b,.5);m.y-=.7;
@@ -568,7 +569,7 @@ function buildMarket(){if(marketBuilt)return;marketBuilt=true;const G=marketG,{W
   for(const z of[-15.5,-12.5,5,7])B(.34,z>0?1.4:3,.12,frameM,z>0?-W:W,z>0?1.6:1.5,z);
   B(2*W,.1,2*D,ceilM,0,H+.05,0);
   for(const x of[0,-6.25,6.25,-10.75,10.75])for(let z=-19;z<=20;z+=4.5)B(.6,.04,2.4,Math.random()<.2?offM:panelM,x,H-.02,z);
-  for(const[x,z,br]of[[0,-12,false],[0,2,true],[0,15,false]]){const L=new THREE.PointLight(0xdcecff,11,19,1.4);L.position.set(x,H-.5,z);G.add(L);lamps.push({L,base:11,br})}
+  for(const[x,z,br,k]of[[0,-12,false,6],[0,2,true,9],[0,15,false,17]]){const L=new THREE.PointLight(0xdcecff,k,k>10?16:19,1.4);L.position.set(x,H-.5,z);G.add(L);lamps.push({L,base:k,br})}
   // estanterías con productos (una sola textura atlas para todo)
   const shelf=(x,z0,z1,n)=>{const L=z1-z0,zc=(z0+z1)/2;B(1.2,.15,L,shelfM,x,.075,zc);B(.05,2.1,L,shelfM,x,1.05,zc);for(const zz of[z0+.03,z1-.03])B(1.24,2.15,.06,shelfM,x,1.075,zz);
     for(const y of[.6,1.05,1.5,1.95])B(1.2,.035,L,shelfM,x,y,zc);
@@ -667,7 +668,7 @@ const magMesh=new THREE.Mesh(geo(.026,.08,.035),new THREE.MeshStandardMaterial({
 // va en un soporte aparte que copia la posición del arma: así la luz cuenta siempre y no se recompila nada al empezar
 const torchRig=new THREE.Object3D();torchRig.matrixAutoUpdate=false;scene.add(torchRig);
 const muzzleL=new THREE.PointLight(0xffb45a,0,7,2);muzzleL.position.set(0,-.02,-.28);torchRig.add(muzzleL);
-const torch=new THREE.SpotLight(0xfff0d0,0,26,.4,.55,1.2);torch.position.set(0,-.03,-.1);torchRig.add(torch);const torchTgt=new THREE.Object3D();torchTgt.position.set(0,-.03,-5);torchRig.add(torchTgt);torch.target=torchTgt;
+const torch=new THREE.SpotLight(0xfff0d0,0,32,.44,.6,1.05);torch.position.set(0,-.03,-.1);torchRig.add(torch);const torchTgt=new THREE.Object3D();torchTgt.position.set(0,-.03,-5);torchRig.add(torchTgt);torch.target=torchTgt;
 const torchG=new THREE.Group();gun.add(torchG);box(.03,.03,.05,gm,0,-.035,-.12,torchG);const lens=box(.024,.024,.004,new THREE.MeshBasicMaterial({color:0xfff6dd}),0,-.035,-.147,torchG);
 const beamTex=ctex(8,(x,s)=>{const g=x.createLinearGradient(0,0,0,s);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,s,s)});beamTex.wrapS=beamTex.wrapT=THREE.ClampToEdgeWrapping;
 const beamGeo=new THREE.ConeGeometry(1.5,6,20,1,true);beamGeo.translate(0,-3,0);beamGeo.rotateX(Math.PI/2);
@@ -1439,9 +1440,9 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
   if(run&&state==='shop'){const src=mode==='vr'?rightCtrl:camera;if(src){const pn=pickShop(src);if(pn!==hover){const old=hover;hover=pn;if(old)drawItem(old);if(pn)drawItem(pn)}}}
   if(state==='over')overT+=dt;
   // luz: noche más oscura en juego, linterna con parpadeo cuando le queda poca batería
-  {const play=state==='play'||state==='shop';hemiB+=((mr?1.3:play?.25+genBoost:1.1)-hemiB)*Math.min(1,dt*1.5);moonB+=((play?.3:1.1)-moonB)*Math.min(1,dt*1.5);
+  {const play=state==='play'||state==='shop';hemiB+=((mr?1.3:play?(NOCHE[mapName]||NOCHE.pueblo)[0]+genBoost:1.1)-hemiB)*Math.min(1,dt*1.5);moonB+=((play?(NOCHE[mapName]||NOCHE.pueblo)[1]:1.1)-moonB)*Math.min(1,dt*1.5);
    const fl0=lightning(dt,play)*(mapName==='super'?.25:1),inD=mapName==='super'&&!mr;hemi.intensity=hemiB+fl0*2.2;moon.intensity=(moonB+fl0*3.5)*(inD?.3:1);
-   const on=play&&!mr&&torchOn&&battery>0&&gun.visible,fl=battery<15?(Math.random()<.15?.2:1):1;torch.intensity=on?30*fl:0;beam.visible=on;beam.material.opacity=.07*fl*Math.min(1,battery/30+.3);lens.material.color.setHex(on?0xfff6dd:0x333333)}
+   const on=play&&!mr&&torchOn&&battery>0&&gun.visible,fl=battery<15?(Math.random()<.15?.2:1):1;torch.intensity=on?40*fl:0;beam.visible=on;beam.material.opacity=.07*fl*Math.min(1,battery/30+.3);lens.material.color.setHex(on?0xfff6dd:0x333333)}
   // botín y restos
   if(run){const p=playerPos();for(let i=loot.length-1;i>=0;i--){const l=loot[i];l.life-=dt;l.m.rotation.y+=dt*2;l.m.position.y=.35+Math.sin(t*3+i)*.08;l.m.visible=l.life>5||Math.sin(t*20)>0;
     if(state==='play'&&Math.hypot(l.m.position.x-p.x,l.m.position.z-p.z)<1.1){takeLoot(l);l.life=0}
@@ -1481,7 +1482,7 @@ renderer.setAnimationLoop(()=>{const _t0=performance.now();const dt=Math.min(clo
   gun.rotation.x*=Math.pow(.001,dt);
   hurtT=Math.max(0,hurtT-dt);hurtM.opacity=hurtT*.6;
   if(msgT!==Infinity&&msgT>0){msgT-=dt;if(msgT<=0)msg.m.visible=false}
-  for(const f of fires){const k=1+Math.sin(t*18+f.L.position.x)*.12+Math.random()*.1;f.flame.scale.set(.8*k,1.1*k,1);f.core.scale.set(.4*k,.55*k,1);f.L.intensity=7+Math.random()*3}
+  for(const f of fires){const k=1+Math.sin(t*18+f.L.position.x)*.12+Math.random()*.1;f.flame.scale.set(.8*k,1.1*k,1);f.core.scale.set(.4*k,.55*k,1);f.L.intensity=24+Math.random()*5}
   for(let i=portals.length-1;i>=0;i--){const P=portals[i];P.life-=dt;const k=Math.min(1,P.life/.6);P.s.scale.set(Math.min(1.4,(2.6-P.life)*2)*k+.05,2.4*k,1);P.r.rotation.z+=dt*3;P.r.material.opacity=.8*k;
     if(P.life<=0){scene.remove(P.s,P.r);P.s.material.dispose();P.r.material.dispose();P.r.geometry.dispose();portals.splice(i,1)}}
   for(const l of lamps){if(l.br){const f=Math.random()<.08?.1:1;if(l.L)l.L.intensity=l.base*f;if(l.sp)l.sp.k=f}}

@@ -1,0 +1,9 @@
+# Cómo se hicieron los modelos
+
+Hace falta Python con el paquete `bpy` (Blender 5.3.1). Se ejecuta desde esta carpeta; el resultado queda en `out/`.
+
+- `python gen.py`: generador (`generador.glb`)
+- `python bar.py`: barricada (`barricada.glb`)
+- `python pinta.py entrada.glb salida.glb tipo`: añade sombras, mugre y sangre a un modelo. Tipos: `zombi`, `sup` (superviviente), `kit` (armas y objetos).
+
+`pinta.py` se aplica una sola vez sobre el modelo original. Los originales sin pintar están en el historial de git, en el commit `cdaded9`, carpeta `assets/models`.

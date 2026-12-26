@@ -579,13 +579,17 @@ function panel(w,h,pw,ph){const cv=document.createElement('canvas');cv.width=w;c
   const m=new THREE.Mesh(new THREE.PlaneGeometry(pw,ph),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthTest:false,fog:false}));m.renderOrder=999;return{cv,ctx,tex,m}}
 const msg=panel(1024,400,1.3,.51);msg.m.position.set(0,.1,-1.6);msg.m.visible=false;camera.add(msg.m);let msgT=0;
 // las portadas se reducen en el menú y en segundo plano: dibujarlas a tamaño completo al acabar la oleada congelaba la imagen
-const COVER={};for(const[k,f]of[['Te comieron','cover_derrota'],['¡Oleada superada!','cover_victoria']]){const im=new Image();
-  im.onload=()=>{COVER[k]=im;if(window.createImageBitmap)createImageBitmap(im,{resizeWidth:800,resizeHeight:400,resizeQuality:'high'}).then(b=>{COVER[k]=b}).catch(()=>{})};im.src='assets/ui/'+f+'.jpg'}
-function say(title,lines=[],t=2.5){const{ctx,cv}=msg;ctx.clearRect(0,0,cv.width,cv.height);ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=18;
-  const conPortada=COVER[title];
+const COVER={};for(const[k,f,w,h]of[['Te comieron','cover_derrota.jpg',800,400],...['sobreviviste','jefe','generador','rescate','barricada','cofre'].map(n=>[n,'banner_'+n+'.webp',960,240])]){const im=new Image();
+  im.onload=()=>{COVER[k]=im;if(window.createImageBitmap)createImageBitmap(im,{resizeWidth:w,resizeHeight:h,resizeQuality:'high'}).then(b=>{COVER[k]=b}).catch(()=>{})};im.src='assets/ui/'+f}
+// títulos dibujados de Gemini; si la imagen no carga, sale el texto de siempre
+const BANNER={'¡Oleada superada!':'sobreviviste','¡JEFE!':'jefe','Cofre sorpresa':'cofre'};
+function say(title,lines=[],t=2.5,ban=null){const{ctx,cv}=msg;ctx.clearRect(0,0,cv.width,cv.height);ctx.textAlign='center';ctx.shadowColor='#000';ctx.shadowBlur=18;
+  const conPortada=COVER[title],bn=COVER[ban||BANNER[title]];if(bn&&ban)lines=[title+(lines.length>1?' · '+lines[0]:''),...lines.slice(lines.length>1?1:0)];
+  msg.m.position.y=title==='¡Oleada superada!'?.5:.1; // por encima de la tienda, para no taparla
+  if(bn){ctx.shadowBlur=0;ctx.drawImage(bn,32,0,960,240);ctx.shadowBlur=18}
   if(conPortada){ctx.shadowBlur=0;ctx.drawImage(conPortada,112,0,800,400);ctx.fillStyle='rgba(4,9,6,.35)';ctx.fillRect(0,0,cv.width,cv.height);ctx.shadowBlur=18}
-  if(!conPortada){ctx.fillStyle='#9dff3a';ctx.font='104px Creepster, Impact, sans-serif';ctx.fillText(title,512,140)}
-  ctx.fillStyle='#e8f3e6';ctx.font='600 44px Rubik, sans-serif';lines.forEach((l,i)=>ctx.fillText(l,512,230+i*62));
+  if(!conPortada&&!bn){ctx.fillStyle='#9dff3a';ctx.font='104px Creepster, Impact, sans-serif';ctx.fillText(title,512,140)}
+  ctx.fillStyle='#e8f3e6';ctx.font='600 44px Rubik, sans-serif';lines.forEach((l,i)=>ctx.fillText(l,512,(bn?290:230)+i*62,1000));
   msg.tex.needsUpdate=true;msg.m.visible=true;msgT=t}
 const hud=panel(512,320,.2,.125);hud.m.position.set(0,.05,.06);hud.m.rotation.x=-1.0;
 hud.cv.className='pchud';hud.cv.hidden=true;document.body.append(hud.cv);
@@ -608,8 +612,8 @@ function mergeLocal(root,ao=false){root.updateWorldMatrix(true,true);const inv=r
   for(const o of dead)o.parent.remove(o);const out=[];for(const[m,gs]of bins){const g=mergeGeometries(gs,false);gs.forEach(x=>x.dispose());if(!g)continue;
     if(ao&&!m.isMeshBasicMaterial)m.vertexColors=true;const mesh=new THREE.Mesh(g,m);root.add(mesh);out.push(mesh)}return out}
 // luz horneada: oscurece cada pieza cerca del suelo y por debajo (sombra de contacto falsa, sin coste al dibujar)
-function addAO(g){const P=g.attributes.position,N=g.attributes.normal,n=P.count,c=new Float32Array(n*3);g.computeBoundingBox();const bb=g.boundingBox,low=bb.max.y-bb.min.y<.4;
-  for(let i=0;i<n;i++){let k=1;if(!low){const t=Math.min(1,Math.max(0,P.getY(i)/1.3));k=.42+.58*t*t*(3-2*t);if(N&&N.getY(i)<-.5)k*=.72}c[i*3]=c[i*3+1]=c[i*3+2]=k}
+function addAO(g){const P=g.attributes.position,N=g.attributes.normal,n=P.count,c=new Float32Array(n*3),C=g.attributes.color;g.computeBoundingBox();const bb=g.boundingBox,low=bb.max.y-bb.min.y<.4;
+  for(let i=0;i<n;i++){let k=1;if(!low){const t=Math.min(1,Math.max(0,P.getY(i)/1.3));k=.42+.58*t*t*(3-2*t);if(N&&N.getY(i)<-.5)k*=.72}if(C){k=.35+.65*k;c[i*3]=C.getX(i)*k;c[i*3+1]=C.getY(i)*k;c[i*3+2]=C.getZ(i)*k}else c[i*3]=c[i*3+1]=c[i*3+2]=k}
   g.setAttribute('color',new THREE.BufferAttribute(c,3));return g}
 // rifle automático
 const rifG=new THREE.Group();gun.add(rifG);rifG.visible=false;
@@ -984,7 +988,7 @@ const WN={pistol:'Pistola',shotgun:'Escopeta',rifle:'Rifle'},MUZ={pistol:-.19,sh
 function setWeapon(w){pev('cambio de arma');if((w==='shotgun'&&!hasShotgun)||(w==='rifle'&&!hasRifle))return;if(reloading>0)return;weapon=w;pistolG.visible=w==='pistol';shotG.visible=w==='shotgun';rifG.visible=w==='rifle';muzzle.position.z=MUZ[w];placeTorch(w);tone(300,260,.06,.08,'square');drawHud()}
 function nextWeapon(){const ow=['pistol'];if(hasShotgun)ow.push('shotgun');if(hasRifle)ow.push('rifle');if(ow.length>1)setWeapon(ow[(ow.indexOf(weapon)+1)%ow.length])}
 
-const HUD_ICON={};for(const n of['pistola','escopeta','rifle','bate','machete','dinero','cofre','vida','oleada','generador','rescate','barricada','granada']){
+const HUD_ICON={};for(const n of['pistola','escopeta','rifle','bate','machete','dinero','cofre','vida','oleada','generador','rescate','barricada','granada','bateria','puntos']){
   const im=new Image();im.onload=()=>{try{drawHud()}catch(e){}};im.src='assets/ui/icon_'+n+'_v2.png';HUD_ICON[n]=im}
 const hudIcon=(ctx,n,x,y,sz)=>{const im=HUD_ICON[n];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x,y,sz,sz)};
 function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba(6,16,11,.86)';ctx.beginPath();ctx.roundRect(4,4,504,312,28);ctx.fill();
@@ -994,8 +998,8 @@ function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba
   hudIcon(ctx,{pistol:'pistola',shotgun:'escopeta',rifle:'rifle'}[weapon],22,94,36);
   const wtxt=reloading>0?(physReload?'Mano izq. al arma':'Recargando…'):`${WN[weapon]} ${curAmmo()}/${curMag()}`;
   ctx.fillText(wtxt,64,124);hudIcon(ctx,hasMach?'machete':'bate',70+ctx.measureText(wtxt).width,94,36);
-  ctx.fillStyle=battery<20?'#ff8a5a':'#cfe8ff';ctx.fillText(`Luz ${Math.round(battery)}%${torchOn?'':' (apagada)'}`,24,160);
-  ctx.fillStyle='#9dff3a';ctx.fillText(`${score} pts`,24,198);
+  ctx.fillStyle=battery<20?'#ff8a5a':'#cfe8ff';hudIcon(ctx,'bateria',22,130,36);ctx.fillText(`${torchOn?'Luz':'Apagada'} ${Math.round(battery)}%`,64,160);
+  ctx.fillStyle='#9dff3a';hudIcon(ctx,'puntos',22,167,36);ctx.fillText(`${score} pts`,64,198);
   hudIcon(ctx,'dinero',22,204,36);ctx.fillStyle='#ffd34d';ctx.fillText(`$ ${cash}`,64,234);
   if(kStreak>=3){ctx.fillStyle='#ff9a2a';ctx.fillText(`Racha x${kStreak}`,190,234)}
   if(typeof chest!=='undefined'&&chest.m&&chest.m.visible&&!chest.used){hudIcon(ctx,'cofre',232,240,36);ctx.fillStyle='#ffc040';ctx.font='600 24px Rubik, sans-serif';ctx.fillText('Cofre sorpresa',274,270);ctx.font='600 27px Rubik, sans-serif'}
@@ -1017,7 +1021,7 @@ function streakKill(){kStreak=streakT>0?kStreak+1:1;streakT=2.5;if(kStreak>=3){c
   if(kStreak===5||kStreak===10||kStreak===15||kStreak===20)say(`¡Racha x${kStreak}!`,[`+$${25*Math.min(10,kStreak-2)} por cada muerte seguida`],1.4)}
 function nextWave(){wave++;pev('empieza oleada');clearShop();state='play';if(wave===10&&!mr&&!mrUnlocked()){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR();setTimeout(()=>say('¡Desbloqueado!',['Subnivel: Invasión en casa','Realidad mixta en el menú'],3.5),3000)}const boss=wave%5===0;toSpawn=mr?(boss?1+Math.ceil(wave/2):3+wave):boss?2+wave:4+wave*2+Math.max(0,wave-5)*2;spawnT=1.5;const ob=startObj();
   if(boss){spawn('boss');say('¡JEFE!',[`Oleada ${wave}`,'Dispárale a la cabeza: hace triple daño'],3.5);play('zombie_growl3',1,null,.55)||tone(70,35,2,.25,'sawtooth')}
-  else{bell();say(`Oleada ${wave}`,[wave===1?'Dispara a la cabeza':wave===2?'Ojo: llegan los corredores':wave===3?'Ojo: llegan los tanques':'¡Vienen más!'].concat(ob?[ob]:[]),ob?3.5:2.5)}
+  else{bell();say(`Oleada ${wave}`,[wave===1?'Dispara a la cabeza':wave===2?'Ojo: llegan los corredores':wave===3?'Ojo: llegan los tanques':'¡Vienen más!'].concat(ob?[ob]:[]),ob?3.5:2.5,{gen:'generador',rescue:'rescate',door:'barricada'}[ob&&OBJ.k])}
   placeChest();setAmb();drawHud()}
 function bell(){for(const[f,v,d]of[[196,.1,2.6],[392,.05,2],[587,.035,1.4],[784,.02,1]])tone(f,f*.995,d,v,'sine')}
 function waveClear(){if(reloading>0)finishReload();state='shop';hp=Math.min(maxHP,hp+20);const ol=typeof endObj==='function'?endObj():null;say('¡Oleada superada!',ol?['+20 de vida · elige una mejora',ol]:['+20 de vida · elige una mejora'],ol?4:3);openShop();setAmb();drawHud()}
@@ -1087,6 +1091,9 @@ const genMesh=new THREE.Group(),doorMesh=new THREE.Group();
   for(const x of[-.78,.78])b(.16,2.4,.22,dW,x,1.2,0,doorMesh);b(1.72,.18,.22,dW,0,2.42,0,doorMesh);b(1.42,2.2,.06,dD,0,1.1,-.04,doorMesh);
   [.35,.85,1.3,1.75,2.1].forEach((y,i)=>b(1.62,.17,.05,dW,0,y,.06,doorMesh,0,(i%2?1:-1)*rnd(.05,.18)));mergeLocal(doorMesh,true)}
 genMesh.visible=doorMesh.visible=false;scene.add(genMesh,doorMesh);
+// generador y barricada hechos en Blender (una malla y una textura cada uno); si no cargan, quedan los de cajas
+for(const[n,G]of[['generador',genMesh],['barricada',doorMesh]])new GLTFLoader().loadAsync('assets/models/'+n+'.glb').then(gl=>{let q=null;gl.scene.updateMatrixWorld(true);gl.scene.traverse(o=>{if(o.isMesh)q=o});if(!q)throw new Error('sin malla');
+  q.geometry.applyMatrix4(q.matrixWorld);q.material.map.anisotropy=4;for(const o of[...G.children]){G.remove(o);o.geometry?.dispose()}G.add(new THREE.Mesh(q.geometry,q.material));if(typeof warm==='function')warm();if(typeof preTex==='function')preTex()}).catch(e=>console.warn(n+' no cargado, uso el de cajas:',e.message));
 const survM=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.85});
 const survProc=bakeParts([[cap(.085,.42),-.1,.36,0,0,0,0,0x2a3448],[cap(.085,.42),.1,.36,0,0,0,0,0x2a3448],[geo(.12,.08,.22),-.1,.04,.04,0,0,0,0x1a1612],[geo(.12,.08,.22),.1,.04,.04,0,0,0,0x1a1612],
   [cyl(.2,.17,.56),0,1.02,0,0,0,0,0xd86a1a,[1,1,.65]],[geo(.3,.06,.15),0,1.12,.06,0,0,0,0xe8e070],[sph(.12,10,8),0,1.48,0,0,0,0,0xc89a78],[sph(.125,10,6),0,1.53,-.02,0,0,0,0x3a2a1a,[1,.7,1]],
@@ -1172,9 +1179,9 @@ function drawItem(pn){const key=itemKey(pn);if(key===pn.key)return;pn.key=key;co
   ctx.clearRect(0,0,512,256);ctx.fillStyle=it.id==='go'?'rgba(29,58,10,.92)':'rgba(6,16,11,.9)';ctx.beginPath();ctx.roundRect(6,6,500,244,26);ctx.fill();
   ctx.lineWidth=pn===hover?10:3;ctx.strokeStyle=pn===hover?'#9dff3a':'rgba(157,255,58,.4)';ctx.stroke();
   const ic=SHOP_ICON[it.id];if(ic&&ic.complete&&ic.naturalWidth)ctx.drawImage(ic,26,82,92,92);
-  ctx.textAlign='center';ctx.fillStyle=ok?'#e8f3e6':'#7a8a78';ctx.font='800 50px Rubik, sans-serif';ctx.fillText(it.t,256,92);
-  ctx.font='500 32px Rubik, sans-serif';ctx.fillText(it.d(),256,148);
-  ctx.font='800 40px Rubik, sans-serif';ctx.fillStyle=it.id==='go'?'#9dff3a':ok?'#ffd34d':'#a04040';ctx.fillText(it.id==='go'?'▶':owns(it)?'✓':`$ ${c}`,256,214);tex.needsUpdate=true}
+  ctx.textAlign='center';ctx.fillStyle=ok?'#e8f3e6':'#7a8a78';ctx.font='800 50px Rubik, sans-serif';const X=ic?308:256,W=ic?366:480;ctx.fillText(it.t,X,92,W);
+  ctx.font='500 32px Rubik, sans-serif';ctx.fillText(it.d(),X,148,W);
+  ctx.font='800 40px Rubik, sans-serif';ctx.fillStyle=it.id==='go'?'#9dff3a':ok?'#ffd34d':'#a04040';ctx.fillText(it.id==='go'?'▶':owns(it)?'✓':`$ ${c}`,X,214);tex.needsUpdate=true}
 function openShop(){pev('abre la tienda');clearShop();const p=playerPos().clone();camera.getWorldDirection(_f);_f.y=0;_f.normalize();const yaw=Math.atan2(_f.x,_f.z);
   SHOP_POOL.forEach((pn,i)=>{const a=yaw-((i%3)-1)*.32,y=p.y+.12-Math.floor(i/3)*.27;
     pn.m.position.set(p.x+Math.sin(a)*1.6,y,p.z+Math.cos(a)*1.6);pn.m.lookAt(p.x,y,p.z);shopItems.push(pn);if(itemKey(pn)===pn.key)pn.m.visible=true;else shopQ.push(pn)})}

@@ -847,9 +847,11 @@ function audio(pre){try{if(!ac){ac=new AudioContext();master=ac.createGain();mas
 setTimeout(()=>audio(true),2500);
 function setPos(p,v){if(p.positionX){p.positionX.value=v.x;p.positionY.value=v.y;p.positionZ.value=v.z}else p.setPosition(v.x,v.y,v.z)}
 function out(pos){if(!pos)return master;const p=ac.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=1.5;p.maxDistance=40;p.rolloffFactor=1.1;setPos(p,pos);p.connect(master);return p}
-function noise(dur,freq,vol,pos){if(!ac)return;const b=ac.createBuffer(1,Math.floor(ac.sampleRate*dur),ac.sampleRate),d=b.getChannelData(0);
-  for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)**2;
-  const s=ac.createBufferSource();s.buffer=b;const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=freq;const g=ac.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(out(pos));s.start()}
+// el ruido de cada duración se fabrica una sola vez y se guarda (los largos, en el menú): hacerlo en plena explosión daba un tirón
+const RUIDO={};function ruido(dur){if(RUIDO[dur])return RUIDO[dur];const b=ac.createBuffer(1,Math.floor(ac.sampleRate*dur),ac.sampleRate),d=b.getChannelData(0),n=d.length;
+  for(let i=0;i<n;i++){const k=1-i/n;d[i]=(Math.random()*2-1)*k*k}return RUIDO[dur]=b}
+function noise(dur,freq,vol,pos){if(!ac)return;
+  const s=ac.createBufferSource();s.buffer=ruido(dur);const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=freq;const g=ac.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(out(pos));s.start()}
 function tone(f0,f1,dur,vol,type='sawtooth',pos){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,ac.currentTime);
   o.frequency.exponentialRampToValueAtTime(f1,ac.currentTime+dur);g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+dur);o.connect(g).connect(out(pos));o.start();o.stop(ac.currentTime+dur)}
 function loopSound(url,gainNode){fetch(url).then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(b=>ac.decodeAudioData(b)).then(buf=>{const s=ac.createBufferSource();s.buffer=buf;s.loop=true;s.connect(gainNode);s.start()}).catch(()=>{})}
@@ -863,7 +865,7 @@ function play(n,vol=1,pos=null,rate=1){if(!ac||!SFX[n])return false;const s=ac.c
 const GROWLS=['zombie_growl1','zombie_growl2','zombie_growl3','zombie_growl4'];
 // voz propia de cada zombi especial; si su audio no cargó, usa los gruñidos comunes. Devuelve [sonido, tiene voz propia]
 const vozZ=z=>{const n=z.glb&&'zombie_'+z.glb+(1+Math.floor(Math.random()*(VOCES[z.glb]||1)));return SFX[n]?[n,true]:[pick(GROWLS),false]};
-function startAmb(){loadSFX();const len=ac.sampleRate*2,b=ac.createBuffer(1,len,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
+function startAmb(){loadSFX();for(const d of[.18,.2,.25,.35,1.2,1.4,1.6,2.4])ruido(d);const len=ac.sampleRate*2,b=ac.createBuffer(1,len,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;
   const s=ac.createBufferSource();s.buffer=b;s.loop=true;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=380;bp.Q.value=.6;windG=ac.createGain();windG.gain.value=.03;
   // bucles reales (CC0) encima del viento sintetizado
   {const wg=ac.createGain();wg.gain.value=4;wg.connect(windG);loopSound('assets/audio/wind_loop.ogg',wg);cricketG=ac.createGain();cricketG.gain.value=.25;cricketG.connect(master);loopSound('assets/audio/night_crickets.ogg',cricketG)}
@@ -1030,7 +1032,7 @@ for(const[k,h]of[['vecino',1.8],['obrero',1.85],['gordo',1.86],['podrido',1.8],[
 
 function drawBar(z){const{ctx,tex}=z.bar;ctx.clearRect(0,0,256,48);ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(0,0,256,48);ctx.fillStyle='#ff6a00';ctx.fillRect(6,6,244*Math.max(0,z.hp)/z.max,36);
   ctx.fillStyle='#fff';ctx.font='800 26px Rubik, sans-serif';ctx.textAlign='center';ctx.fillText(z.glb==='jefe'?'EL CARNICERO':'JEFE',128,34);tex.needsUpdate=true}
-function rebuild(){zParts=[];for(const z of zs)if(!z.dead)for(const h of z.hitsArr)if(!h.userData.off)zParts.push(h)}
+function rebuild(){if(tanda){tanda.r=true;return}zParts=[];for(const z of zs)if(!z.dead)for(const h of z.hitsArr)if(!h.userData.off)zParts.push(h)}
 const alive=()=>zs.reduce((n,z)=>n+(z.dead?0:1),0),maxAlive=()=>mr?5:Math.min(20,8+wave*2);
 const _p=new THREE.Vector3();
 function playerPos(){camera.getWorldPosition(_p);return _p}
@@ -1054,6 +1056,8 @@ function clearZ(){for(const z of zs)disposeZ(z);zs.length=0;rebuild()}
 
 // ---------- estado del juego ----------
 let lodF=0,lodSkip=0;
+// tanda: mientras una explosión reparte sus golpes, el marcador y la lista de blancos se rehacen una vez, y suenan solo unos pocos golpes
+var tanda=null;
 let mr=false,mode='menu',state='menu',hp=100,score=0,cash=0,wave=0,ammo=12,reloading=0,toSpawn=0,spawnT=0,overT=0,hurtT=0,flashT=0,hbT=0,hudT=0,paused=false,pauseReset=false;
 let dmgLvl=0,magLvl=0,weapon='pistol',hasShotgun=false,sAmmo=6,battery=100,torchOn=true,physReload=false;
 let kStreak=0,streakT=0;let rAmmo=30,hasRifle=false,hasMach=false,grens=0,maxHP=100,perkDmg=0,trigSrc=null,trigGp=null,fireCD=0,objText='';
@@ -1067,7 +1071,7 @@ function nextWeapon(){const ow=['pistol'];if(hasShotgun)ow.push('shotgun');if(ha
 const HUD_ICON={};for(const n of['pistola','escopeta','rifle','bate','machete','dinero','cofre','vida','oleada','generador','rescate','barricada','granada','bateria','puntos']){
   const im=new Image();im.onload=()=>{try{drawHud()}catch(e){}};im.src='assets/ui/icon_'+n+'_v2.png';HUD_ICON[n]=im}
 const hudIcon=(ctx,n,x,y,sz)=>{const im=HUD_ICON[n];if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,x,y,sz,sz)};
-function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba(6,16,11,.86)';ctx.beginPath();ctx.roundRect(4,4,504,312,28);ctx.fill();
+function drawHud(){if(tanda){tanda.h=true;return}const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba(6,16,11,.86)';ctx.beginPath();ctx.roundRect(4,4,504,312,28);ctx.fill();
   hudIcon(ctx,'vida',22,20,38);ctx.fillStyle='#3a1414';ctx.fillRect(68,26,206,28);ctx.fillStyle=hp<35?'#ff1a1a':'#ff3b3b';ctx.fillRect(68,26,206*Math.max(0,hp)/maxHP,28);
   ctx.fillStyle='#e8f3e6';ctx.font='600 27px Rubik, sans-serif';ctx.textAlign='left';
   hudIcon(ctx,'oleada',22,60,36);ctx.fillText(`Oleada ${wave}`,64,88);
@@ -1093,7 +1097,7 @@ function drawHud(){const{ctx}=hud;ctx.clearRect(0,0,512,320);ctx.fillStyle='rgba
 
 function reset(){try{perf.t0=performance.now()}catch(e){}kStreak=0;streakT=0;clearZ();clearShop();clearLoot();clearGren();if(typeof endObj==='function')endObj(true);pools.forEach(P=>P.life=0);maxHP=hasPerk('vida')?125:100;perkDmg=hasPerk('bala')?1:0;hp=maxHP;score=0;cash=0;wave=0;dmgLvl=magLvl=0;hasShotgun=hasPerk('shot');hasRifle=hasPerk('rifle');hasMach=hasPerk('mach');setMachete(hasMach);grens=hasPerk('gren')?2:0;battery=100;torchOn=true;physReload=false;reloading=0;weapon='pistol';setWeapon('pistol');ammo=MAG();sAmmo=SMAG();rAmmo=RMAG();paused=false;trigSrc=null;dolly.position.set(0,0,0);if(mode==='vr')dolly.rotation.set(0,0,0);nextWave()}
 // racha: muertes seguidas con menos de 2,5 s entre una y otra dan dinero extra
-function streakKill(){kStreak=streakT>0?kStreak+1:1;streakT=2.5;if(kStreak>=3){const b=25*Math.min(10,kStreak-2);cash+=b;score+=b;tone(600+kStreak*40,900+kStreak*40,.08,.05,'triangle')}
+function streakKill(){kStreak=streakT>0?kStreak+1:1;streakT=2.5;if(kStreak>=3){const b=25*Math.min(10,kStreak-2);cash+=b;score+=b;if(tanda)tanda.k=true;else tone(600+kStreak*40,900+kStreak*40,.08,.05,'triangle')}
   if(kStreak===5||kStreak===10||kStreak===15||kStreak===20)say(`¡Racha x${kStreak}!`,[`+$${25*Math.min(10,kStreak-2)} por cada muerte seguida`],1.4)}
 function nextWave(){wave++;pev('empieza oleada');clearShop();state='play';if(wave===10&&!mr&&!mrUnlocked()){try{localStorage.setItem('zombiMR','1')}catch(e){}showMR();setTimeout(()=>say('¡Desbloqueado!',['Subnivel: Invasión en casa','Realidad mixta en el menú'],3.5),3000)}const boss=wave%5===0;toSpawn=mr?(boss?1+Math.ceil(wave/2):3+wave):boss?2+wave:4+wave*2+Math.max(0,wave-5)*2;spawnT=1.5;const ob=startObj();
   if(boss){spawn('boss');say('¡JEFE!',[`El Carnicero · Oleada ${wave}`,'Dispárale a la cabeza: hace triple daño'],3.5);(SFX.zombie_jefe1?play('zombie_jefe1',1):play('zombie_growl3',1,null,.55))||tone(70,35,2,.25,'sawtooth')}
@@ -1119,7 +1123,7 @@ function hitZ(z,head,pt,mul=1,limb=null,melee=false,boomHit=false){if(z.dead)ret
   const d=head?(cut?999:DMG()*3*mul):DMG()*mul*(mc?1.6:1);z.hp-=d;
   if(limb&&z.hp>0)dismember(z,limb,mc&&!head);z.mats.forEach(m=>m.emissive.setHex(0x661111));z.flash=.1;if(z.bar)drawBar(z);
   if(z.hp<=0){z.dead=true;z.dt=0;pev('muere zombie');if(z.glb)zAnim(z,'Death',true,.12);dropLoot(z);bloodPool(z.g.position.x,z.g.position.z,rnd(1.1,1.7)*z.T.s);if(head&&cut){hideBone(z,'head');z.cut.head=true;headPop(z,pt)}z.kb=new THREE.Vector3(z.g.position.x-playerPos().x,0,z.g.position.z-playerPos().z).normalize().multiplyScalar(melee?1.2:weapon==='shotgun'?1.6:.7);if(z.bar)z.bar.m.visible=false;const pts=z.T.pts+(head?50:0);score+=pts;cash+=pts;streakKill();
-    (z.headC||z.head).getWorldPosition(_hp);play('thud',.8,z.g.position.clone(),z.type==='boss'?.6:rnd(.9,1.1))||tone(z.T.pitch*1.3,z.T.pitch*.5,.6,.12,'sawtooth',_hp.clone());if(z.type==='boss')say('¡Jefe derrotado!',['+1000 puntos'],2.5);rebuild();drawHud()}
+    (z.headC||z.head).getWorldPosition(_hp);if(z.type==='boss'||sonar())play('thud',.8,z.g.position.clone(),z.type==='boss'?.6:rnd(.9,1.1))||tone(z.T.pitch*1.3,z.T.pitch*.5,.6,.12,'sawtooth',_hp.clone());if(z.type==='boss')say('¡Jefe derrotado!',['+1000 puntos'],2.5);rebuild();drawHud()}
   else{if(!(z.stagCD>0)){const st=({normal:.38,runner:.3,tank:.2,boss:.13}[z.type]||.3)*(melee?1.5:1)*(head?1.3:1);z.stag=z.stagMax=st;z.stagCD=st+({tank:.7,boss:1.1}[z.type]||.08);pev('tambaleo');
       if(z.glb&&!z.crawl)zAnim(z,'HitReact',true,.06,true)}
     if(z.type==='normal'||z.type==='runner'||melee){const p=playerPos(),k=new THREE.Vector3(z.g.position.x-p.x,0,z.g.position.z-p.z).normalize();z.g.position.addScaledVector(k,melee?(z.type==='boss'?.15:.8):.35)}}}
@@ -1136,7 +1140,7 @@ function dismember(z,limb,force=false){pev('desmembrar');const isLeg=limb[0]==='
   let c=null;if(z.glb){const lg=ZT[z.glb].limbGeo[limb];if(lg)c=new THREE.Mesh(lg,z.mats[0])}else{c=bakeParts(z.LP[limb],z.mats[0]);c.userData.own=true}
   if(c){grp.getWorldPosition(c.position);grp.getWorldQuaternion(c.quaternion);if(z.glb)grp.getWorldScale(c.scale);else c.scale.setScalar(z.T.s);scene.add(c);
   gore.push({o:c,v:new THREE.Vector3(rnd(-1.5,1.5),rnd(1.5,3),rnd(-1.5,1.5)),w:new THREE.Vector3(rnd(-6,6),rnd(-6,6),rnd(-6,6)),life:3})}
-  grp.getWorldPosition(_hp);z.cut[limb]=true;hideBone(z,limb);blood(_hp.clone(),16);noise(.2,600,.3);(z.bleed=z.bleed||[]).push({o:grp,t:1.8,a:0});
+  grp.getWorldPosition(_hp);z.cut[limb]=true;hideBone(z,limb);blood(_hp.clone(),16);if(sonar())noise(.2,600,.3);(z.bleed=z.bleed||[]).push({o:grp,t:1.8,a:0});
   if(isLeg&&z.glb&&!ZT[z.glb].clips.Crawl)z.hp=0; // modelo sin animación de gatear: cae muerto (hitZ lo remata)
   if(isLeg&&!z.crawl&&z.hp>0){z.crawl=true;z.speed*=.45;if(!z.glb){z.b.position.z=-1.35;z.b.rotation.x=1.3}else zAnim(z,'Crawl',false,.15);z.cut.lL=z.cut.lR=true;hideBone(z,'lL');hideBone(z,'lR')}
   if(!isLeg)z.arms=(z.arms||0)+1;rebuild()}
@@ -1299,7 +1303,7 @@ const handG=new THREE.Mesh(grenGeo,grenM);handG.position.set(0,-.02,-.06);handG.
 const boomS=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.soft,color:0xffa040,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false}));boomS.visible=false;scene.add(boomS);
 let boomT=0;const boomP=new THREE.Vector3(),_inv=new THREE.Matrix4(),_gp=new THREE.Vector3();
 const _gb=[null];
-function clearGren(){for(const G of GRN){G.on=false;G.m.visible=false}holdG=false;handG.visible=false;boomT=0;boomS.visible=false}
+function clearGren(){ONDA.length=0;for(const G of GRN){G.on=false;G.m.visible=false}holdG=false;handG.visible=false;boomT=0;boomS.visible=false}
 function grabGren(){if(state!=='play'||grens<=0||!leftGrip||paused)return;holdG=true;handG.visible=true;gHist.length=0;tone(500,700,.05,.05,'square')}
 function throwGren(){if(!holdG)return;holdG=false;handG.visible=false;if(state!=='play'||grens<=0)return;const p=new THREE.Vector3();handG.getWorldPosition(p);let v=null;
   if(gHist.length>=3){const a=gHist[0],b=gHist[gHist.length-1],dt=b.t-a.t;if(dt>0)v=b.p.clone().sub(a.p).multiplyScalar(1.5/dt)}
@@ -1307,6 +1311,7 @@ function throwGren(){if(!holdG)return;holdG=false;handG.visible=false;if(state!=
 function throwPC(){if(state!=='play'||grens<=0||paused)return;camera.getWorldDirection(_f);const p=playerPos().clone().addScaledVector(_f,.4);p.y-=.15;const v=_f.clone().multiplyScalar(11);v.y+=3.5;launch(p,v)}
 function launch(p,v){const G=GRN.find(g=>!g.on);if(!G)return;grens--;G.on=true;G.t=2.1;G.m.position.copy(p);G.v.copy(v);G.m.visible=true;pev('granada');noise(.12,900,.15);drawHud()}
 function updGren(dt){if(holdG&&leftGrip){handG.getWorldPosition(_gp);gHist.push({p:_gp.clone(),t:performance.now()/1000});while(gHist.length>6)gHist.shift()}
+  if(ONDA.length)golpeOnda(2);
   for(const G of GRN){if(!G.on)continue;G.t-=dt;const P=G.m.position,V=G.v;V.y-=9.8*dt;P.addScaledVector(V,dt);G.m.rotation.x+=dt*8;
     if(P.y<.045){P.y=.045;if(V.y<-1.2)tone(380,300,.04,.05,'triangle',P.clone());V.y=-V.y*.35;V.x*=.6;V.z*=.6}
     // choca solo con lo que se ve: pasa por encima de lo bajo y puede quedarse arriba
@@ -1316,11 +1321,18 @@ function updGren(dt){if(holdG&&leftGrip){handG.getWorldPosition(_gp);gHist.push(
     if(mapName==='super'&&!mr){if(Math.abs(P.x)>16.8){P.x=Math.sign(P.x)*16.8;V.x*=-.4}if(Math.abs(P.z)>22.8){P.z=Math.sign(P.z)*22.8;V.z*=-.4}if(P.y>4.3){P.y=4.3;V.y=-Math.abs(V.y)*.3}}
     if(G.t<=0){G.on=false;G.m.visible=false;boom(P.clone())}}
   if(boomT>0){boomT-=dt;const k=Math.max(0,boomT/.4);boomS.visible=boomT>0;boomS.material.opacity=k;const sc=2+6*(1-k);boomS.scale.set(sc,sc,1)}}
-function boom(p){const R=4.6;pev('explosión');boomP.copy(p).setY(1);boomT=.4;boomS.position.copy(p).setY(Math.max(.8,p.y));boomS.visible=true;
-  for(const z of zs){if(z.dead||z.rise>0)continue;const dx=z.g.position.x-p.x,dz=z.g.position.z-p.z,d=Math.hypot(dx,dz);if(d>R)continue;
+// la onda golpea primero a los más cercanos: dos zombies por cuadro, en vez de todos en el mismo
+const ONDA=[];let ondaS=0;const sonar=()=>!tanda||ondaS++<4;
+function golpeOnda(n){const T=tanda={r:false,h:false,k:false};
+  try{while(n-->0&&ONDA.length){const{z,p,R}=ONDA.shift();if(z.dead||!zs.includes(z)){n++;continue}const dx=z.g.position.x-p.x,dz=z.g.position.z-p.z,d=Math.min(R,Math.hypot(dx,dz));
     const dm=(z.type==='boss'?6:14)*(1-.55*d/R)+DMG();_hp.set(z.g.position.x,z.T.s,z.g.position.z);hitZ(z,false,_hp.clone(),dm/DMG(),pick(['aL','aR','lL','lR',null]),false,true);
-    const l=d||1,k=1-d/R;if(z.dead)z.kb=new THREE.Vector3(dx/l,0,dz/l).multiplyScalar(2.4*k+.6);else{z.g.position.x+=dx/l*k*1.2;z.g.position.z+=dz/l*k*1.2}}
-  const pp=playerPos(),pd=Math.hypot(pp.x-p.x,pp.z-p.z);if(pd<3.6&&state==='play')hurt(28*(1-pd/3.6),p);
+    const l=d||1,k=1-d/R;if(z.dead)z.kb=new THREE.Vector3(dx/l,0,dz/l).multiplyScalar(2.4*k+.6);else{z.g.position.x+=dx/l*k*1.2;z.g.position.z+=dz/l*k*1.2}}}finally{tanda=null}
+  if(T.r)rebuild();if(T.h)drawHud();if(T.k)tone(600+kStreak*40,900+kStreak*40,.08,.05,'triangle')}
+function boom(p){const R=4.6;pev('explosión');boomP.copy(p).setY(1);boomT=.4;boomS.position.copy(p).setY(Math.max(.8,p.y));boomS.visible=true;
+  ondaS=0;const cerca=[];for(const z of zs){if(z.dead||z.rise>0)continue;const d=Math.hypot(z.g.position.x-p.x,z.g.position.z-p.z);if(d<=R)cerca.push({z,p,R,d})}
+  ONDA.push(...cerca.sort((a,b)=>a.d-b.d));
+  const pp=playerPos(),pd=Math.hypot(pp.x-p.x,pp.z-p.z);if(pd<3.6&&state==='play'&&hp<=28*D().dmg)golpeOnda(99); // si puede matarte, primero se cuentan los puntos
+  if(pd<3.6&&state==='play')hurt(28*(1-pd/3.6),p);
   if(typeof objBoom==='function')objBoom(p,R);
   if(!mr){chunks(p,18,.9,C_DIRT,1.7);riseHole(p.x,p.z,1.5)}for(let i=0;i<4;i++)puff(p.x+rnd(-.8,.8),rnd(.3,1.2),p.z+rnd(-.8,.8),rnd(1.6,2.6),2.2,C_SMOKE,.5);
   noise(1.4,420,.95,p);noise(.35,3200,.5,p);tone(95,28,.9,.35,'sine',p);

@@ -44,7 +44,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .ctl ul{margin:0;padding-left:18px}
 #best{font-size:14px;color:var(--acid);margin-top:14px}
 .perfbtn{min-height:40px;font-size:14px;padding:0 14px;margin-top:12px;background:rgba(232,243,230,.08);color:var(--ink);border:1px solid rgba(232,243,230,.25)}
-#perfsum{margin-top:12px;font-size:13px;overflow-x:auto}#perfsum table{border-collapse:collapse;width:100%}#perfsum .tir{margin:6px 0 0 18px;padding:0;line-height:1.45}#perfsum td,#perfsum th{padding:3px 4px;font-size:12px;border-bottom:1px solid rgba(232,243,230,.15);text-align:left;white-space:nowrap}#perfsum td.n{text-align:right}
+#perfsum{margin-top:12px;font-size:13px;overflow-x:auto}#perfsum table{border-collapse:collapse;width:100%}#perfsum .tir{margin:6px 0 0 18px;padding:0;line-height:1.45}#perfsum td,#perfsum th{padding:3px 4px;font-size:12px;border-bottom:1px solid rgba(232,243,230,.15);text-align:left;white-space:nowrap}#perfsum td.n{text-align:right}#perfsum th{white-space:normal;font-size:11px;line-height:1.2;vertical-align:bottom}
 #perfhud{position:fixed;top:12px;right:12px;background:var(--glass);padding:8px 12px;border-radius:10px;font:600 13px/1.5 Rubik,sans-serif;pointer-events:none;white-space:pre}
 .lbl{font-size:13px;color:var(--dim);margin:0 0 6px}
 .card{max-height:calc(100dvh - 24px);overflow-y:auto}
@@ -182,8 +182,8 @@ const skyParts=[];{const m=new THREE.Mesh(new THREE.SphereGeometry(120,24,16),ne
 const moonBall=new THREE.Mesh(new THREE.SphereGeometry(4,24,16),new THREE.MeshBasicMaterial({color:0xeef3e0,fog:false}));moonBall.position.set(-50,45,-80);scene.add(moonBall);skyParts.push(moonBall);
 const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:TX.soft,color:0xb8d0ff,transparent:true,opacity:.55,fog:false,depthWrite:false,blending:THREE.AdditiveBlending}));glow.scale.set(34,34,1);glow.position.copy(moonBall.position);scene.add(glow);skyParts.push(glow);
 // v21 prueba (Muse, 17/12): cielo pintado de Gemini sobre la esfera del cielo; si no carga, queda el degradado de la v20 con su luna y estrellas
-let skyTexOn=false;
-new THREE.TextureLoader().load('assets/textures/sky_noche_2k.jpg',t=>{t.colorSpace=THREE.SRGBColorSpace;skyParts[0].material.map=t;skyParts[0].material.needsUpdate=true;skyTexOn=true;for(let i=1;i<skyParts.length;i++)skyParts[i].visible=false},undefined,()=>console.warn('sky_noche_2k no cargó, queda el cielo de la v20'));
+let skyTexOn=false;const cieloM={value:skyT};
+new THREE.TextureLoader().load('assets/textures/sky_noche_2k.jpg',t=>{t.colorSpace=THREE.SRGBColorSpace;skyParts[0].material.map=t;cieloM.value=t;skyParts[0].material.needsUpdate=true;skyTexOn=true;for(let i=1;i<skyParts.length;i++)skyParts[i].visible=false},undefined,()=>console.warn('sky_noche_2k no cargó, queda el cielo de la v20'));
 // suelo
 const n0=scene.children.length;
 // suelo con manchas de barro y hierba (color por vértice: no cuesta llamadas de dibujo)
@@ -323,6 +323,17 @@ const TX2={
     x.fillStyle='#ffd34d';x.font='800 60px Rubik, sans-serif';x.fillText('$4.99',s/2,s*.85)})};
 TX2.siding.wrapS=TX2.siding.wrapT=THREE.RepeatWrapping;
 const NM2={asphalt:normalFrom(TX2.asphalt,3),siding:normalFrom(TX2.siding,3),roof:normalFrom(TX2.roof,5)};
+// asfalto mojado: una mancha repetida dice dónde hay charco; ahí el suelo es liso, más oscuro y refleja el cielo y las luces
+const charcoM={value:ctex(256,(x,s)=>{x.fillStyle='#000';x.fillRect(0,0,s,s);x.filter='blur(7px)';x.fillStyle='#fff';let q=7;const R=()=>(q=q*16807%2147483647)/2147483647;
+  for(let i=0;i<9;i++){const cx=R()*s,cy=R()*s,n=3+R()*4;for(let k=0;k<n;k++){const a=R()*6.3,d=R()*s*.09,w=s*(.025+R()*.06),h=s*(.02+R()*.035);for(const ox of[-s,0,s])for(const oy of[-s,0,s]){x.beginPath();x.ellipse(cx+Math.cos(a)*d+ox,cy+Math.sin(a)*d+oy,w,h,a,0,7);x.fill()}}}})};
+charcoM.value.wrapS=charcoM.value.wrapT=THREE.RepeatWrapping;charcoM.value.colorSpace=THREE.NoColorSpace;
+function MOJADO(sh){sh.uniforms.uCh=charcoM;sh.uniforms.uCi=cieloM;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vSu;').replace('#include <project_vertex>','#include <project_vertex>\nvSu=(modelMatrix*vec4(transformed,1.)).xyz;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vSu;uniform sampler2D uCh,uCi;')
+    .replace('#include <map_fragment>','#include <map_fragment>\nfloat ch=smoothstep(.34,.78,texture2D(uCh,vSu.xz/13.).r+(diffuseColor.g-.2)*.35);diffuseColor.rgb*=mix(.8,.3,ch);')
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor*.72,.09,ch);')
+    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,ch*.96));')
+    // reflejo del cielo pintado: más fuerte cuanto más de lado se mira
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{vec3 vd=normalize(vSu-cameraPosition),rf=vec3(vd.x,abs(vd.y),vd.z);float fr=.1+.75*pow(1.-rf.y,4.);vec2 cu=vec2(atan(rf.z,-rf.x)*.15915494,1.-acos(clamp(rf.y,-1.,1.))*.31830989);cu.x=fract(cu.x);totalEmissiveRadiance+=textureLod(uCi,cu,1.).rgb*fr*ch*.9;}')}
 const townG=new THREE.Group();townG.visible=false;scene.add(townG);const townBlockers=[],lamps=[];let townBuilt=false;
 function mergeStatic(root){root.updateMatrixWorld(true);const bins=new Map(),dead=[];
   root.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh&&!o.userData.keep){let g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
@@ -336,6 +347,7 @@ function buildTown(){const KT=[];if(townBuilt)return;townBuilt=true;const G=town
   const TD=[],gnd=new THREE.Mesh(groundGeo(2),new THREE.MeshStandardMaterial({map:TX.ground,normalMap:NM.ground,color:0x8a8a70,roughness:1,vertexColors:true}));gnd.rotation.x=-Math.PI/2;gnd.userData.keep=true;gnd.material.color.setHex(0x6a6a58);applyPBR(gnd.material,'ground',28,28);G.add(gnd);
   const aMat=new THREE.MeshStandardMaterial({map:TX2.asphalt,normalMap:NM2.asphalt,roughness:.95});
   const aMat2=aMat.clone();aMat.color.setHex(0xb4b4b8);aMat2.color.copy(aMat.color);applyPBR(aMat,'asfalto',2,16,1);applyPBR(aMat2,'asfalto',7,2,1);
+  aMat.onBeforeCompile=aMat2.onBeforeCompile=MOJADO;
   // la calle transversal va en dos tramos que no pisan el cruce: antes las dos calles se solapaban en el centro y el asfalto parpadeaba (z-fighting)
   {const r=new THREE.Mesh(new THREE.BoxGeometry(9,.02,72),aMat);r.position.y=.01;G.add(r);for(const sx of[-1,1]){const q=new THREE.Mesh(new THREE.BoxGeometry(31.5,.02,9),aMat2);q.position.set(sx*20.25,.01,0);G.add(q)}}
   const yel=new THREE.MeshBasicMaterial({color:0x8a7a20});for(let k=-34;k<=34;k+=3){if(Math.abs(k)<5)continue;bx(.15,.03,1.5,yel,0,.025,k);bx(1.5,.03,.15,yel,k,.025,0)}
@@ -449,8 +461,6 @@ function buildTown(){const KT=[];if(townBuilt)return;townBuilt=true;const G=town
     for(let i=0,k=0;k<n&&i<5000;i++){const[x,z]=ring(5,30);if(inBlockT(x,z)||Math.abs(x)<4.6||Math.abs(z)<4.6)continue;o.position.set(x,.18,z);o.rotation.y=rnd(0,Math.PI);o.scale.setScalar(rnd(.6,1.3));o.updateMatrix();gr.setMatrixAt(k++,o.matrix)}G.add(gr)}
   const TM=[];for(let i=0;i<7;i++){const[x,z]=ring(4,26);const m=bill();TM.push(m);m.position.set(x,rnd(.3,.8),z);m.scale.set(rnd(7,12),rnd(1.5,2.5),1);mists.push({m,v:rnd(.1,.3),a:rnd(0,6)})}
   G.add(billboards(TM,{color:0x9fa8b3,opacity:.09}));
-  {const n=14,pm=new THREE.MeshStandardMaterial({color:0x24303a,roughness:.08,metalness:.3,envMap:envOf('noche'),emissive:0x131f28,alphaMap:charcoTex,transparent:true,opacity:.6,depthWrite:false}),im=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),pm,n),m4=new THREE.Matrix4();
-    for(let i=0;i<n;i++){const x=rnd(-4,4)*(i%2?1:.3)+(i%3===0?rnd(-25,25):0),z=i%3===0?rnd(-3.5,3.5):rnd(-27,27);m4.makeScale(rnd(1.2,3),1,rnd(.8,2)).premultiply(new THREE.Matrix4().makeRotationY(rnd(0,3))).setPosition(x,.03,z);im.setMatrixAt(i,m4)}G.add(im)}
   // pintura lisa (aceras, marcos, blanco y rojo) y maderas pintadas: un material por grupo, con el color en los vértices
   {const flat=new THREE.MeshStandardMaterial({roughness:.8}),wood=new THREE.MeshStandardMaterial({map:TX.wood,normalMap:NM.wood,roughness:.93});
    for(const[b,ms]of[[flat,[sideM,trimM,white,red]],[wood,[shutM,fenceM]]])for(const m of ms){m.userData.bake=m.color.clone();m.userData.base=b}}
@@ -832,7 +842,9 @@ function freeTex(){const used=new Set();scene.traverse(o=>{const ms=o.material?(
 
 // ---------- sonido 3D ----------
 let ac=null,master=null,windG=null,droneG=null,muted=false;
-function audio(){try{if(!ac){ac=new AudioContext();master=ac.createGain();master.gain.value=.9;master.connect(ac.destination);startAmb()}if(ac.state==='suspended')ac.resume()}catch(e){}}
+function audio(pre){try{if(!ac){ac=new AudioContext();master=ac.createGain();master.gain.value=.9;master.connect(ac.destination);startAmb()}if(!pre&&ac.state==='suspended')ac.resume()}catch(e){}}
+// los sonidos se cargan en el menú (en silencio hasta el primer toque), no al empezar la partida
+setTimeout(()=>audio(true),2500);
 function setPos(p,v){if(p.positionX){p.positionX.value=v.x;p.positionY.value=v.y;p.positionZ.value=v.z}else p.setPosition(v.x,v.y,v.z)}
 function out(pos){if(!pos)return master;const p=ac.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=1.5;p.maxDistance=40;p.rolloffFactor=1.1;setPos(p,pos);p.connect(master);return p}
 function noise(dur,freq,vol,pos){if(!ac)return;const b=ac.createBuffer(1,Math.floor(ac.sampleRate*dur),ac.sampleRate),d=b.getChannelData(0);
@@ -1357,14 +1369,18 @@ pcBtn.addEventListener('click',()=>{audio();ui.hidden=true;cross.hidden=hud.cv.h
   if(resume){paused=false}else{mode='pc';gun.position.set(.2,-.2,-.42);laser.visible=false;gun.visible=true;camera.add(gun);yaw=pitch=0;reset()}
   mode='pc';pauseReset=false;pcBtn.textContent='Probar en la PC';try{canvas.requestPointerLock()?.catch?.(()=>{})}catch(e){}});
 
-function setMR(on){mr=on;scene.background=on?null:new THREE.Color(FOG);scene.fog=on?null:new THREE.FogExp2(FOG,0.04);
-  for(let i=0;i<skyParts.length;i++)skyParts[i].visible=!on&&mapName!=='super'&&(i===0||!skyTexOn);cemG.visible=!on&&mapName==='cementerio';townG.visible=!on&&mapName==='pueblo';marketG.visible=!on&&mapName==='super';refreshBlockers();if(typeof warm==='function')warm()}
+function setMR(on){const cambia=mr!==on;mr=on;scene.background=on?null:new THREE.Color(FOG);scene.fog=on?null:new THREE.FogExp2(FOG,0.04);
+  for(let i=0;i<skyParts.length;i++)skyParts[i].visible=!on&&mapName!=='super'&&(i===0||!skyTexOn);cemG.visible=!on&&mapName==='cementerio';townG.visible=!on&&mapName==='pueblo';marketG.visible=!on&&mapName==='super';refreshBlockers();if(cambia&&typeof warm==='function')warm()}
 async function startXR(kind){audio();try{
   const s=await navigator.xr.requestSession(kind,kind==='immersive-ar'?{requiredFeatures:['local-floor']}:{optionalFeatures:['local-floor','bounded-floor']});
-  setMR(kind==='immersive-ar');await renderer.xr.setSession(s);try{if(s.supportedFrameRates&&[...s.supportedFrameRates].includes(90))s.updateTargetFrameRate(90).catch(()=>{})}catch(e){}mode='vr';perf.skip=true;paused=false;ui.hidden=true;cross.hidden=hud.cv.hidden=true;camera.rotation.set(0,0,0);reset();
+  setMR(kind==='immersive-ar');let fin=false;s.addEventListener('end',()=>{fin=true});await renderer.xr.setSession(s);mode='vr';paused=false;ui.hidden=true;cross.hidden=hud.cv.hidden=true;camera.rotation.set(0,0,0);
+  // medio segundo de margen: el visor cambia a 90 Hz y dibuja la escena antes de que empiece la oleada
+  const hz=Promise.resolve(s.supportedFrameRates&&[...s.supportedFrameRates].includes(90)?s.updateTargetFrameRate(90):0).catch(()=>{});await Promise.all([new Promise(k=>setTimeout(k,500)),Promise.race([hz,new Promise(k=>setTimeout(k,900))])]);
+  if(fin){setMR(false);mode='menu';ui.hidden=false;return}perf.skip=true;reset();
   s.addEventListener('visibilitychange',()=>{pev('visor: '+s.visibilityState);
     if(s.visibilityState!=='visible'){trigSrc=null;holdG=false;handG.visible=false;gHist.length=0;if(state==='play'||state==='shop'){paused=true;say('Pausa',['Ponte el visor para seguir'],Infinity)}}
     else if(paused){paused=false;msg.m.visible=false;if(state==='play')say('¡Sigue!',[],1.2)}});
+  if(s.visibilityState!=='visible')s.dispatchEvent(new Event('visibilitychange'));
   if(mr)say('Invasión en casa',['Se abren portales en tu cuarto','Mira a tu alrededor'],3.5);
   s.addEventListener('end',()=>{showPerfSum();perfP.m.visible=false;setMR(false);mode='menu';state='menu';paused=false;msg.m.visible=false;gun.visible=false;batG.visible=false;camera.add(gun);endObj(true);clearGren();clearLoot();dolly.position.set(0,0,0);dolly.rotation.set(0,0,0);
     camera.position.set(0,1.6,0);ui.hidden=false;clearShop();clearZ();setAmb();for(let i=0;i<5;i++)spawn('normal',true)})
